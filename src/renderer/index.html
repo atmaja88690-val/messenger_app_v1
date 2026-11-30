@@ -17,6 +17,25 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: ws://localhost:* wss://localhost:* https://chat.bsilongevity.com:4443 wss://chat.bsilongevity.com:4443 https://chat.bsilongevity.com wss://chat.bsilongevity.com; media-src 'self' blob:"
     />
+    <!-- PWA. Tanpa manifest + dua meta Apple di bawah, "Tambahkan ke Layar
+         Utama" di iOS hanya membuat pintasan yang membuka tab Safari biasa:
+         navigator.standalone tetap false dan window.PushManager tidak pernah
+         muncul, sehingga push iOS mustahil.
+
+         href DITULIS RELATIF (./) dengan sengaja. Electron memuat halaman ini
+         lewat file://, dan jalur absolut /manifest.json di sana menunjuk akar
+         sistem berkas -- 404 di konsol tanpa guna. Relatif benar di ketiganya.
+
+         status-bar-style sengaja "black", BUKAN "black-translucent":
+         translucent menggeser konten ke bawah notch, sementara viewport-fit
+         =cover belum dipasang dan variabel --safe-* di main.css belum dipakai
+         elemen mana pun. Lihat catatan panjang di bsim-web-ios.md bagian 5. -->
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="NNI Messenger" />
+    <meta name="theme-color" content="#111827" />
   </head>
   <body>
     <div id="root"></div>

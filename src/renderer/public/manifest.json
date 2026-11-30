@@ -1,0 +1,18 @@
+{
+  "name": "NNI Messenger",
+  "short_name": "NNI Messenger",
+  "description": "Pesan internal BSI International",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

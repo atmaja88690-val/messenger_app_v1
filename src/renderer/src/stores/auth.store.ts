@@ -16,6 +16,7 @@ import { getAccessToken, setAccessToken, removeAccessToken } from '../services/a
 import { authApi, usersApi } from '../services/api.service'
 import { wsService } from '../services/ws.service'
 import { unregisterPushAndroid } from '../services/push-android.service'
+import { matikanPushWeb } from '../services/push-web.service'
 import {
   scheduleProactiveRefresh,
   clearProactiveRefresh,
@@ -314,8 +315,15 @@ export const useAuthStore = create<AuthState>((set) => {
       // Dibatasi 3 detik. Logout yang SELALU selesai lebih penting daripada
       // token yang pasti terhapus -- token sisa tersapu sendiri saat login
       // berikutnya di perangkat yang sama (upsert berkunci token).
+      // Promise.race: siapa pun selesai duluan memenangkan balapan, dan
+      // sisanya ditinggalkan. matikanPushWeb() langsung resolve di Android
+      // dan Electron (berhenti di penjaga IS_WEB), jadi menaruhnya sebagai
+      // elemen race tersendiri akan MEMBATALKAN penantian terhadap
+      // unregisterPushAndroid() -- token push Android tidak sempat dihapus
+      // sebelum sesi dibersihkan. Keduanya dibungkus Promise.all lebih dulu;
+      // batas 3 detik tetap berlaku untuk keduanya sekaligus.
       await Promise.race([
-        unregisterPushAndroid(),
+        Promise.all([unregisterPushAndroid(), matikanPushWeb()]),
         new Promise<void>((resolve) => setTimeout(resolve, 3000))
       ])
       try {

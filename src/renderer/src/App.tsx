@@ -20,6 +20,7 @@ import SessionBanner from './components/common/SessionBanner'
 import { callUi } from './platform'
 import type { CallUiEvent, IncomingCallDescriptor } from './platform'
 import { registerPushAndroid } from './services/push-android.service'
+import { pulihkanPushWeb } from './services/push-web.service'
 import { requestBatteryOptimizationExemption } from './services/battery-optimization.service'
 import { useChatStore } from './stores/chat.store'
 import { initCallBridge, useCallStore } from './stores/call.store'
@@ -124,6 +125,12 @@ function App() {
   useEffect(() => {
     if (user) {
       registerPushAndroid()
+      // Push web standar (VAPID). NO-OP di Android/iOS native dan di
+      // Electron -- dijaga IS_WEB (constants.ts:33). TIDAK PERNAH
+      // memunculkan dialog izin: fungsinya berhenti sendiri kalau
+      // Notification.permission belum "granted". Gunanya menyambung
+      // ulang langganan yang bisa dicabut browser kapan saja.
+      void pulihkanPushWeb()
       requestBatteryOptimizationExemption()
     }
   }, [user])
