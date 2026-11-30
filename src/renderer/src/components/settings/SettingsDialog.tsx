@@ -25,6 +25,12 @@ const TABS: { id: Tab; label: string }[] = [
 export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   const [settings, setSettings] = useState<Settings>({ downloadDir: null, openAtLogin: false })
   const isNative = Capacitor.isNativePlatform()
+  // Pemeriksaan KEMAMPUAN, bukan tebakan platform.
+  // Capacitor.isNativePlatform() bernilai FALSE di Electron -- memakainya di
+  // sini justru akan menyembunyikan tab Startup di satu-satunya platform yang
+  // mendukungnya. Yang menentukan hanyalah: apakah jembatan IPC Electron ada.
+  const adaJembatanDesktop =
+    typeof window !== 'undefined' && typeof window.api?.setSettings === 'function'
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -59,14 +65,35 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   const handleSave = async () => {
     setSaving(true)
     setError(null)
+
+    // Setelan notifikasi hidup di localStorage dan BEKERJA di semua platform.
+    // Disimpan lebih dulu, sebelum apa pun yang bisa gagal, supaya ia tidak
+    // ikut tersandera oleh jembatan desktop yang tidak ada.
     localStorage.setItem(NOTIF_ENABLED_KEY, String(notifEnabled))
     localStorage.setItem(NOTIF_SOUND_KEY, String(notifSound))
-    const result = await window.api!.setSettings({ ...settings, downloadDir: settings.downloadDir ?? undefined })
-    setSaving(false)
-    if (result.ok) {
-      onClose()
-    } else {
-      setError(result.error)
+
+    // Dulu baris di bawah memakai window.api!.setSettings tanpa penjaga.
+    // Di Android window.api undefined, TypeError dilempar, dan karena tidak
+    // ada finally, setSaving(false) tidak pernah jalan -- tombolnya membeku
+    // di "Saving..." selamanya tanpa galat yang terlihat pengguna.
+    try {
+      if (!adaJembatanDesktop) {
+        onClose()
+        return
+      }
+      const result = await window.api!.setSettings({
+        ...settings,
+        downloadDir: settings.downloadDir ?? undefined
+      })
+      if (result.ok) {
+        onClose()
+      } else {
+        setError(result.error)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal menyimpan setelan.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -163,20 +190,31 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                   </>
                 )}
 
-                {activeTab === 'startup' && (
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      id="openAtLogin"
-                      checked={settings.openAtLogin}
-                      onChange={(e) => setSettings((prev) => ({ ...prev, openAtLogin: e.target.checked }))}
-                      className="w-4 h-4 accent-blue-500"
-                    />
-                    <label htmlFor="openAtLogin" className="text-gray-300 text-sm">
-                      Open at login
-                    </label>
-                  </div>
-                )}
+                {activeTab === 'startup' &&
+                  (adaJembatanDesktop ? (
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="openAtLogin"
+                        checked={settings.openAtLogin}
+                        onChange={(e) =>
+                          setSettings((prev) => ({ ...prev, openAtLogin: e.target.checked }))
+                        }
+                        className="w-4 h-4 accent-blue-500"
+                      />
+                      <label htmlFor="openAtLogin" className="text-gray-300 text-sm">
+                        Open at login
+                      </label>
+                    </div>
+                  ) : (
+                    // "Open at login" diatur sistem operasi lewat IPC Electron.
+                    // Di Android jembatan itu tidak ada, dan kotak centang yang
+                    // tidak pernah berpengaruh lebih menyesatkan daripada
+                    // kalimat jujur. Pola yang sama dipakai tab General.
+                    <p className="text-gray-400 text-sm">
+                      Hanya tersedia di aplikasi desktop.
+                    </p>
+                  ))}
 
                 {activeTab === 'notifications' && (
                   <div className="space-y-3">
