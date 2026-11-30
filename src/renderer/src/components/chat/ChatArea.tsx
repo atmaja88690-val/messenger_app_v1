@@ -324,7 +324,7 @@ export default function ChatArea({
   mobileHidden?: boolean
   onBackToList?: () => void
 }) {
-  const { conversations, activeId, messages, sendText, sendImage, sendFile, loadingMsgs, markRead, readCursors, deleteMessage, toggleReaction, editMessage, togglePin, loadPinned, pinnedMsg, toggleStar } = useChatStore()
+  const { conversations, activeId, messages, sendText, sendImage, sendFile, loadingMsgs, markRead, readCursors, deleteMessage, toggleReaction, editMessage, togglePin, loadPinned, pinnedMsg, toggleStar, kirimUlangPesan } = useChatStore()
   const myId = useAuthStore((s) => s.user?.id)
   const [text, setText] = useState('')
   // Saat merekam atau meninjau, kolom teks dan tombol Send disembunyikan:
@@ -756,7 +756,27 @@ export default function ChatArea({
                     )}
                     {m.editedAt && <span className="opacity-70">Edited</span>}
                     {formatTime(m.createdAt)}
-                    {mine && <ReadTicks message={m} readUpToSeq={activeId ? readCursors[activeId] : undefined} />}
+                    {mine &&
+                      (m._gagal ? (
+                        // Centang pada pesan yang tidak pernah sampai adalah
+                        // kebohongan yang paling mahal di aplikasi chat:
+                        // pengirimnya berhenti memikirkannya.
+                        <button
+                          type="button"
+                          onClick={() =>
+                            m.clientMsgId && activeId && kirimUlangPesan(activeId, m.clientMsgId)
+                          }
+                          className="text-red-600 hover:text-red-700 underline underline-offset-2 text-[10px]"
+                          title="Pesan ini belum terkirim. Ketuk untuk mencoba lagi."
+                        >
+                          gagal &mdash; coba lagi
+                        </button>
+                      ) : (
+                        <ReadTicks
+                          message={m}
+                          readUpToSeq={activeId ? readCursors[activeId] : undefined}
+                        />
+                      ))}
                   </div>
                   {/* Dikelompokkan per emoji, bukan satu chip per baris reaksi: sepuluh
                       jempol harus terbaca sebagai satu jempol dengan angka 10. */}

@@ -14,6 +14,10 @@ let pulihSelesaiAt = 0
 const PULIH_JEDA_MIN_MS = 3_000
 const PULIH_MAX_HALAMAN = 10
 const PULIH_UKURAN_HALAMAN = 50
+// Batas pesan keluar yang dicoba ulang dalam satu pemulihan. Perangkat yang
+// lama offline bisa menumpuk banyak; mengirim semuanya sekaligus setelah
+// jaringan baru pulih adalah cara tercepat membuatnya gagal lagi.
+const PULIH_MAX_KIRIM_ULANG = 20
 
 /**
  * seq tertinggi yang BENAR-BENAR berasal dari server.
@@ -78,6 +82,10 @@ interface ChatState {
   // Menyusul pesan yang terlewat selama soket mati. Dipanggil otomatis
   // ketika server mengonfirmasi sambungan; aman dipanggil berulang kali.
   pulihkanPesan: (alasan: string) => Promise<void>
+  // Mengirim ulang SATU pesan teks yang ditandai gagal. Dipakai tombol di
+  // layar dan pemulihan otomatis. Aman dipanggil pada pesan yang tidak
+  // gagal -- ia langsung kembali.
+  kirimUlangPesan: (conversationId: string, clientMsgId: string) => Promise<void>
   _onNewMessage: (m: Message) => void
   _onPresence: (p: { userId: string; status: UserStatus }) => void
   _onAck: (p: { clientMsgId: string; id: string; seq: string; conversationId: string }) => void
@@ -245,6 +253,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     } catch (e) {
       console.error('[chat] sendText gagal', e)
+      // Gelembungnya DIPERTAHANKAN tapi ditandai. Membuangnya seperti
+      // sendImage akan menghilangkan teks yang sudah diketik pengguna --
+      // gambar masih ada di perangkat dan bisa dipilih ulang, kalimat yang
+      // sudah hilang tidak. Penanda ini yang dibaca ChatArea untuk mengganti
+      // centang dengan tombol coba lagi, dan yang dicari pulihkanPesan saat
+      // soket hidup kembali.
+      set((s) => ({
+        messages: {
+          ...s.messages,
+          [convId]: (s.messages[convId] ?? []).map((m) =>
+            m.clientMsgId === clientMsgId ? { ...m, _gagal: true } : m
+          )
+        }
+      }))
     }
   },
 
@@ -581,6 +603,63 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  kirimUlangPesan: async (conversationId, clientMsgId) => {
+    const pesan = (get().messages[conversationId] ?? []).find(
+      (m) => m.clientMsgId === clientMsgId
+    )
+    // Hanya pesan teks yang ditandai gagal. Lampiran tidak ikut: mengirim
+    // ulang unggahan menuntut objek File yang tidak kita simpan.
+    if (!pesan || !pesan._gagal || pesan.type !== 'TEXT') return
+
+    // Tanda dilepas lebih dulu supaya tombolnya berubah jadi "mengirim"
+    // selama percobaan berlangsung, bukan tetap merah lalu tiba-tiba hijau.
+    set((s) => ({
+      messages: {
+        ...s.messages,
+        [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
+          m.clientMsgId === clientMsgId ? { ...m, _gagal: false } : m
+        )
+      }
+    }))
+
+    try {
+      const res = await messagesApi.send(
+        conversationId,
+        pesan.body ?? '',
+        clientMsgId,
+        pesan.replyToId ? { replyToId: pesan.replyToId } : undefined
+      )
+      // clientMsgId yang sama dengan percobaan pertama. Server memakai
+      // @@unique([conversationId, clientMsgId]) dan stored procedure
+      // send_message() mengembalikan seq yang sudah ada bila pesannya
+      // ternyata SUDAH masuk -- jadi percobaan ulang tidak bisa menggandakan
+      // pesan, bahkan bila kegagalan sebelumnya terjadi setelah server
+      // menyimpannya.
+      const saved = res.data?.message as Message | undefined
+      if (saved) {
+        set((s) => ({
+          messages: {
+            ...s.messages,
+            [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
+              m.clientMsgId === clientMsgId ? { ...m, ...saved, _gagal: false } : m
+            )
+          }
+        }))
+      }
+      console.info(`[kirim-ulang] berhasil: ${clientMsgId}`)
+    } catch (e) {
+      console.error('[kirim-ulang] masih gagal', e)
+      set((s) => ({
+        messages: {
+          ...s.messages,
+          [conversationId]: (s.messages[conversationId] ?? []).map((m) =>
+            m.clientMsgId === clientMsgId ? { ...m, _gagal: true } : m
+          )
+        }
+      }))
+    }
+  },
+
   pulihkanPesan: async (alasan) => {
     if (pulihSedangJalan) {
       console.debug(`[catch-up] (${alasan}) dilewati: masih berjalan`)
@@ -656,8 +735,31 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       }
 
+      // Arah KELUAR. Pesan yang gagal terkirim saat jaringan putus dicoba
+      // lagi di sini, bukan lewat timer tersendiri, supaya pemulihan masuk
+      // dan keluar punya satu pintu dan satu pemicu yang sama. Dua mekanisme
+      // pemulihan yang terpisah pasti lama-lama tidak sepakat -- itu persis
+      // yang terjadi pada cb_A dan cb_B.
+      const gagalKeluar: Array<{ convId: string; clientMsgId: string }> = []
+      for (const [convId, daftar] of Object.entries(get().messages)) {
+        for (const m of daftar) {
+          if (m._gagal && m.clientMsgId && m.type === 'TEXT') {
+            gagalKeluar.push({ convId, clientMsgId: m.clientMsgId })
+          }
+        }
+      }
+      const akanDiulang = gagalKeluar.slice(0, PULIH_MAX_KIRIM_ULANG)
+      for (const g of akanDiulang) {
+        await get().kirimUlangPesan(g.convId, g.clientMsgId)
+      }
+      if (gagalKeluar.length > akanDiulang.length) {
+        console.warn(
+          `[kirim-ulang] ${gagalKeluar.length - akanDiulang.length} pesan menunggu pemulihan berikutnya`
+        )
+      }
+
       console.info(
-        `[catch-up] (${alasan}) selesai: ${totalSusulan} pesan susulan, ${ids.length} percakapan, ${Date.now() - mulai}ms`
+        `[catch-up] (${alasan}) selesai: ${totalSusulan} pesan susulan, ${akanDiulang.length} kirim ulang, ${ids.length} percakapan, ${Date.now() - mulai}ms`
       )
     } catch (e) {
       console.error(`[catch-up] (${alasan}) gagal`, e)

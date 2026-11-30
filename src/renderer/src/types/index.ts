@@ -70,6 +70,14 @@ export interface Message {
   sender?: User
   seq?: string | number        // STRING di lastMessage ringkas, NUMBER di respons penuh (serializeMessage)
   clientMsgId?: string
+  // Penanda KHUSUS KLIEN: pengiriman ke server gagal dan pesan ini menunggu
+  // dicoba lagi. Tidak pernah datang dari server, tidak pernah dikirim ke
+  // server. Pola yang sama dengan _localUrl pada Attachment.
+  //
+  // Tanpa ini, gelembung yang gagal terkirim tampil persis seperti yang
+  // berhasil -- lengkap dengan centang -- dan pengirimnya yakin pesannya
+  // sampai. Itu yang terjadi pada 27 Nov 14:47.
+  _gagal?: boolean
   type: MessageType
   body?: string | null
   replyToId?: string | null
