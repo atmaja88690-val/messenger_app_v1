@@ -45,7 +45,7 @@ export default function DbAdminPage() {
       const { data } = await dbAdminApi.listBackups()
       setBackups(data.backups)
     } catch {
-      setError('Gagal memuat daftar backup.')
+      setError('Failed to load the backup list.')
     } finally {
       setLoading(false)
     }
@@ -63,7 +63,7 @@ export default function DbAdminPage() {
       await dbAdminApi.createBackup()
       await load()
     } catch {
-      setError('Backup gagal. Coba lagi.')
+      setError('Backup failed. Please try again.')
     } finally {
       setBackingUp(false)
     }
@@ -81,7 +81,7 @@ export default function DbAdminPage() {
       a.remove()
       URL.revokeObjectURL(url)
     } catch {
-      setError('Gagal mengunduh file.')
+      setError('Failed to download the file.')
     }
   }
 
@@ -107,7 +107,7 @@ export default function DbAdminPage() {
           clearInterval(interval)
           setRestorePhase('done')
           setRestoring(false)
-          setError('API tidak kembali hidup dalam 2 menit. Cek server secara manual.')
+          setError('The API did not come back within 2 minutes. Check the server manually.')
         }
       }
     }, 3000)
@@ -131,7 +131,7 @@ export default function DbAdminPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
-          <p className="text-gray-600">Halaman ini khusus untuk moderator.</p>
+          <p className="text-gray-600">This page is for moderators only.</p>
           <button onClick={() => navigate({ to: '/' })} className="mt-2 px-4 py-2 bg-[#4aa3df] text-white rounded-lg text-sm">Back to chat</button>
         </div>
       </div>
@@ -166,7 +166,7 @@ export default function DbAdminPage() {
         {loading ? (
           <p className="text-gray-400 text-sm">Memuat...</p>
         ) : backups.length === 0 ? (
-          <p className="text-gray-400 text-sm">Belum ada backup.</p>
+          <p className="text-gray-400 text-sm">No backups yet.</p>
         ) : (
           <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
             {backups.map((b) => (
@@ -202,13 +202,13 @@ export default function DbAdminPage() {
           <div className="bg-white rounded-lg p-6 w-[440px] flex flex-col gap-3 shadow-xl">
             <h2 className="text-gray-900 font-semibold text-lg">Konfirmasi Restore</h2>
             <p className="text-sm text-gray-600">
-              Ini akan MENIMPA seluruh data saat ini dengan isi backup{' '}
+              This will OVERWRITE all current data with the contents of backup{' '}
               <span className="font-mono text-xs bg-gray-100 px-1 rounded">{confirmTarget.filename}</span>.
-              API akan offline sebentar (biasanya di bawah 1 menit). Snapshot pengaman otomatis
-              dibuat dulu, dan sistem akan mundur otomatis kalau restore gagal.
+              The API goes offline briefly (usually under a minute). A safety snapshot is taken
+              first, and the system rolls back automatically if the restore fails.
             </p>
             <p className="text-sm text-gray-600">
-              Ketik <span className="font-mono font-semibold">RESTORE</span> untuk melanjutkan:
+              Type <span className="font-mono font-semibold">RESTORE</span> to continue:
             </p>
             <input
               value={confirmText}
@@ -222,7 +222,7 @@ export default function DbAdminPage() {
                 onClick={() => setConfirmTarget(null)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm rounded"
               >
-                Batal
+                Cancel
               </button>
               <button
                 onClick={handleConfirmRestore}
@@ -243,7 +243,7 @@ export default function DbAdminPage() {
               <>
                 <p className="text-gray-900 font-semibold">Restore sedang berjalan...</p>
                 <p className="text-sm text-gray-600">
-                  API sedang restart. Ini normal, biasanya selesai di bawah 1 menit.
+                  The API is restarting. This is normal and usually finishes within a minute.
                 </p>
               </>
             ) : (
@@ -253,11 +253,11 @@ export default function DbAdminPage() {
                 )}
                 {restoreResult?.status === 'rolled_back' && (
                   <p className="text-amber-600 font-semibold">
-                    Restore gagal, sistem sudah mundur otomatis ke snapshot pengaman.
+                    Restore failed; the system rolled back to the safety snapshot.
                   </p>
                 )}
                 {restoreResult?.status === 'failed' && (
-                  <p className="text-red-600 font-semibold">Restore gagal.</p>
+                  <p className="text-red-600 font-semibold">Restore failed.</p>
                 )}
                 {restoreResult?.detail && (
                   <p className="text-xs text-gray-500">{restoreResult.detail}</p>

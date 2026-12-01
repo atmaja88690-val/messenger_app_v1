@@ -157,7 +157,7 @@ export default function NewChatDialog({ onClose }: { onClose: () => void }) {
 
         <div className="flex justify-between items-center gap-2 px-4 py-3 border-t border-gray-100">
           <span className="text-xs text-gray-400">
-            {tab === 'group' ? `${picked.size} selected` : 'Klik nama untuk mulai chat'}
+            {tab === 'group' ? `${picked.size} selected` : 'Click a name to start chatting'}
           </span>
           <div className="flex gap-2">
             <button disabled={busy} onClick={onClose} className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg text-gray-600">Cancel</button>
@@ -167,7 +167,7 @@ export default function NewChatDialog({ onClose }: { onClose: () => void }) {
                 onClick={createGroup}
                 className="px-4 py-1.5 text-sm bg-[#4aa3df] hover:bg-[#3a92ce] text-white rounded-lg disabled:opacity-40"
               >
-                {busy ? 'Membuat...' : 'Buat grup'}
+                {busy ? 'Creating...' : 'Create group'}
               </button>
             )}
           </div>

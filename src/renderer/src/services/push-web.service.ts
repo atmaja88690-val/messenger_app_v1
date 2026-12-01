@@ -71,28 +71,28 @@ export async function aktifkanPushWeb(): Promise<HasilPush> {
   if (IS_IOS_WEB && !IS_IOS_PWA) {
     return {
       ok: false,
-      alasan: 'Di iPhone, aplikasi harus dipasang ke layar Home lebih dulu.'
+      alasan: 'On iPhone, add the app to your Home Screen first.'
     }
   }
   if (!pushWebDidukung()) {
-    return { ok: false, alasan: 'Browser ini tidak mendukung Web Push.' }
+    return { ok: false, alasan: 'This browser does not support Web Push.' }
   }
 
   let izin: NotificationPermission
   try {
     izin = await Notification.requestPermission()
   } catch {
-    return { ok: false, alasan: 'Browser menolak permintaan izin.' }
+    return { ok: false, alasan: 'The browser rejected the permission request.' }
   }
   if (izin !== 'granted') {
-    return { ok: false, alasan: 'Izin notifikasi tidak diberikan.' }
+    return { ok: false, alasan: 'Notification permission was not granted.' }
   }
 
   let reg: ServiceWorkerRegistration
   try {
     reg = await daftarkanServiceWorker()
   } catch (err) {
-    return { ok: false, alasan: 'Service worker gagal didaftarkan: ' + (err as Error).message }
+    return { ok: false, alasan: 'Service worker registration failed: ' + (err as Error).message }
   }
 
   let kunci = ''
@@ -100,10 +100,10 @@ export async function aktifkanPushWeb(): Promise<HasilPush> {
     const res = await api.get('/push/vapid-public-key')
     kunci = (res.data as { publicKey?: string }).publicKey ?? ''
   } catch {
-    return { ok: false, alasan: 'Gagal mengambil kunci VAPID dari server.' }
+    return { ok: false, alasan: 'Could not fetch the VAPID key from the server.' }
   }
   if (!kunci) {
-    return { ok: false, alasan: 'Server tidak mengirim kunci VAPID.' }
+    return { ok: false, alasan: 'The server did not return a VAPID key.' }
   }
 
   let sub: PushSubscription
@@ -116,13 +116,13 @@ export async function aktifkanPushWeb(): Promise<HasilPush> {
         applicationServerKey: urlBase64KeUint8Array(kunci)
       }))
   } catch (err) {
-    return { ok: false, alasan: 'Langganan push gagal: ' + (err as Error).message }
+    return { ok: false, alasan: 'Push subscription failed: ' + (err as Error).message }
   }
 
   try {
     await api.post('/push/subscribe', { platform: 'WEB', subscription: sub.toJSON() })
   } catch (err) {
-    return { ok: false, alasan: 'Server menolak langganan: ' + (err as Error).message }
+    return { ok: false, alasan: 'The server rejected the subscription: ' + (err as Error).message }
   }
 
   langgananTerakhir = sub

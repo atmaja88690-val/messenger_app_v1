@@ -62,12 +62,40 @@ export default function AttachmentFile({ attachment, mine }: Props) {
         const { uri } = await Filesystem.getUri({ directory: Directory.Cache, path: name })
         await Share.share({ title: name, url: uri })
       } else {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = name
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
+        // Cabang ini melayani WEB dan ELECTRON sekaligus. Yang memisahkan
+        // keduanya adalah dukungFolderWeb(), yang mensyaratkan IS_WEB --
+        // jadi Electron melewatinya dan tetap memakai <a download>.
+        //
+        // Impor DINAMIS: File System Access API hanya ada di Chromium.
+        // Menariknya ke bundle utama berarti membebani setiap pemakai
+        // iPhone dengan kode yang tidak akan pernah dijalankan di sana.
+        //
+        // IZIN: requestPermission() butuh gestur pengguna yang masih
+        // hangat, sementara ada dua await sebelum titik ini. Pada unduhan
+        // PERTAMA setelah peramban dibuka ulang, izinnya bisa lewat
+        // tenggat dan jatuh ke unduhan browser satu kali. Itu diterima:
+        // pemakai tetap mendapat berkasnya.
+        let tersimpan = false
+        try {
+          const { dukungFolderWeb, simpanKeFolderWeb } = await import(
+            '../../services/folder-unduhan.service'
+          )
+          if (dukungFolderWeb()) {
+            const blob = await (await fetch(url)).blob()
+            tersimpan = await simpanKeFolderWeb(name, blob)
+          }
+        } catch (e) {
+          console.warn('[AttachmentFile] folder pilihan gagal, pakai unduhan browser:', e)
+        }
+
+        if (!tersimpan) {
+          const a = document.createElement('a')
+          a.href = url
+          a.download = name
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+        }
       }
     } catch (err) {
       // Detail aslinya ditampilkan, bukan pesan generik -- tanpa ini bug

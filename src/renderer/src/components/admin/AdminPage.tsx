@@ -88,7 +88,7 @@ function UserContextMenu({ u, x, y, isSelf, onClose, onEdit, onToggleActive, onT
           <div className="text-xs text-gray-500 truncate">@{u.username}</div>
           {isMod && <div className="mt-1 text-xs text-amber-700">Moderator account - permanently locked</div>}
         </div>
-        <CtxItem icon="*" label={u.accountType === 'ADMIN' ? 'Cabut admin' : 'Jadikan admin'} disabled={locked} onClick={wrap(onToggleAdmin)} />
+        <CtxItem icon="*" label={u.accountType === 'ADMIN' ? 'Revoke admin' : 'Make admin'} disabled={locked} onClick={wrap(onToggleAdmin)} />
         <CtxItem icon="E" label="Edit profil" disabled={locked} onClick={wrap(onEdit)} />
         <CtxItem icon="K" label="Reset password" disabled={deleted || isMod} onClick={wrap(onPassword)} />
         <CtxItem icon="O" label={u.isActive ? 'Deactivate' : 'Activate'} disabled={locked} onClick={wrap(onToggleActive)} />
@@ -137,7 +137,22 @@ export default function AdminPage() {
     <div className="flex items-center justify-end gap-1.5 flex-wrap">
       <button disabled={locked} onClick={() => openEdit(u)} className={actBtn}>Edit</button>
       <button disabled={locked} onClick={() => toggleActive(u)} className={actBtn}>{u.isActive ? 'Deactivate' : 'Activate'}</button>
-      <button disabled={locked} onClick={() => toggleAdmin(u)} className={actBtn}>{u.accountType === 'ADMIN' ? 'Cabut admin' : 'Jadikan admin'}</button>
+      {u.accountType === 'AGENT' || u.accountType === 'SUPERVISOR' ? (
+        <span className="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">
+          {u.accountType}
+        </span>
+      ) : (
+        <select
+          disabled={locked}
+          value={(u.accountType as string) ?? 'USER'}
+          onChange={(e) => ubahPeran(u, e.target.value as 'USER' | 'ADMIN' | 'PASIEN')}
+          className="px-2 py-1 text-xs border border-gray-200 rounded-lg text-gray-700 bg-white disabled:opacity-40"
+        >
+          <option value="USER">Staff</option>
+          <option value="ADMIN">Admin</option>
+          <option value="PASIEN">Patient</option>
+        </select>
+      )}
       <button disabled={deleted || isMod || busyId === u.id} onClick={() => { setPwUser(u); setPw1(''); setPw2(''); setError(null) }} className={actBtn}>Password</button>
       <button disabled={locked} onClick={() => { setDelUser(u); setDelConfirm(''); setError(null) }} className={actBtnDanger}>Delete</button>
     </div>
@@ -168,6 +183,21 @@ export default function AdminPage() {
     setBusyId(u.id)
     try {
       if (u.isActive) await adminApi.deactivate(u.id); else await adminApi.activate(u.id)
+      await refresh()
+    } catch (e) { setError(errMsg(e, 'Action failed')) } finally { setBusyId(null) }
+  }
+
+  // Pemilih tiga nilai menggantikan sakelar dua arah. toggleAdmin di bawah
+  // dibiarkan: menu konteks tampilan ponsel masih memakainya, dan mencabut
+  // dua jalur sekaligus bukan satu perubahan.
+  const ubahPeran = async (u: AdminUser, peran: 'USER' | 'ADMIN' | 'PASIEN') => {
+    if (u.id === me?.id) return
+    if (peran === (u.accountType as string)) return
+    const label = peran === 'ADMIN' ? 'an administrator' : peran === 'PASIEN' ? 'a patient' : 'staff'
+    if (!confirm(`Change ${u.displayName} to ${label}?`)) return
+    setBusyId(u.id)
+    try {
+      await adminApi.setAccountType(u.id, peran)
       await refresh()
     } catch (e) { setError(errMsg(e, 'Action failed')) } finally { setBusyId(null) }
   }
@@ -366,7 +396,7 @@ export default function AdminPage() {
                     <span className={`w-2 h-2 rounded-full ${STATUS_DOT[u.status] ?? 'bg-gray-400'}`} />
                     <span className={u.isActive ? 'text-gray-600' : 'text-red-600'}>{u.isActive ? 'Active' : 'Inactive'}</span>
                   </span>
-                  <span>{u._count?.messages ?? 0} pesan</span>
+                  <span>{u._count?.messages ?? 0} messages</span>
                   {u.email && <span className="truncate">{u.email}</span>}
                 </div>
                 <div className="mt-3 pt-2.5 border-t border-gray-100">
@@ -429,7 +459,7 @@ export default function AdminPage() {
           <div className="bg-white rounded-xl w-96 p-5" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-base font-semibold text-gray-900 mb-2">Change password</h2>
             <p className="text-sm text-gray-600 mb-3">
-              Password baru untuk <b>{pwUser.displayName}</b>.{' '}
+              New password for <b>{pwUser.displayName}</b>.{' '}
               {pwUser.id === me?.id
                 ? <span className="text-red-600">All your sessions will be revoked &mdash; you will be logged out immediately.</span>
                 : <>All their sessions will be revoked; they must log in again.</>}

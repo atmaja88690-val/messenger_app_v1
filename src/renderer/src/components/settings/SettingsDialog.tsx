@@ -3,6 +3,12 @@ import { Capacitor } from '@capacitor/core'
 import { isEnabled } from '../../services/notification.service'
 import { IS_WEB, NOTIF_ENABLED_KEY, NOTIF_SOUND_KEY, SERVER_URL } from '../../config/constants'
 import { aktifkanPushWeb, izinNotifikasi } from '../../services/push-web.service'
+import {
+  dukungFolderWeb,
+  lupakanFolderWeb,
+  namaFolderWeb,
+  pilihFolderWeb
+} from '../../services/folder-unduhan.service'
 import { authApi } from '../../services/api.service'
 
 interface Settings {
@@ -54,6 +60,21 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   )
   const [pushSedangDiproses, setPushSedangDiproses] = useState(false)
   const [pushGalat, setPushGalat] = useState<string | null>(null)
+  const [folderWeb, setFolderWeb] = useState<string | null>(null)
+  const [folderSibuk, setFolderSibuk] = useState(false)
+  const [folderGalat, setFolderGalat] = useState<string | null>(null)
+
+  // Handle folder tersimpan di IndexedDB (bukan localStorage -- ia bukan
+  // JSON), jadi namanya hanya bisa dibaca secara asinkron.
+  useEffect(() => {
+    let batal = false
+    void namaFolderWeb().then((n) => {
+      if (!batal) setFolderWeb(n)
+    })
+    return () => {
+      batal = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!window.api?.getSettings) {
@@ -103,7 +124,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
         setError(result.error)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menyimpan setelan.')
+      setError(e instanceof Error ? e.message : 'Failed to save settings.')
     } finally {
       setSaving(false)
     }
@@ -116,6 +137,28 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   // berada di giliran sinkron yang sama dengan klik. Memindahkannya ke
   // useEffect, atau menaruh await apa pun sebelumnya, akan membuat Safari
   // menolaknya tanpa pesan.
+  // showDirectoryPicker WAJIB dari gestur pengguna, sama seperti
+  // Notification.requestPermission di atas.
+  const handlePilihFolderWeb = async () => {
+    setFolderGalat(null)
+    setFolderSibuk(true)
+    try {
+      const hasil = await pilihFolderWeb()
+      if (hasil.ok) setFolderWeb(hasil.nama)
+      // alasan kosong = pengguna menutup dialog sendiri. Bukan galat,
+      // jadi tidak ada tulisan merah.
+      else if (hasil.alasan) setFolderGalat(hasil.alasan)
+    } finally {
+      setFolderSibuk(false)
+    }
+  }
+
+  const handleLupakanFolderWeb = async () => {
+    await lupakanFolderWeb()
+    setFolderWeb(null)
+    setFolderGalat(null)
+  }
+
   const handleAktifkanPush = async () => {
     setPushGalat(null)
     setPushSedangDiproses(true)
@@ -132,11 +175,11 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
     setPwError(null)
     setPwSuccess(false)
     if (newPass.length < 8) {
-      setPwError('Password minimal 8 karakter.')
+      setPwError('Password must be at least 8 characters.')
       return
     }
     if (newPass !== confirmPass) {
-      setPwError('Konfirmasi password tidak cocok.')
+      setPwError('Passwords do not match.')
       return
     }
     setPwSaving(true)
@@ -188,7 +231,16 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
               <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
                 {activeTab === 'general' && (
                   <>
-                    {!isNative ? (
+                    {/* Server dan Download Folder adalah konsep Electron.
+                        Dulu dijaga !isNative, dan Capacitor.isNativePlatform()
+                        bernilai FALSE di browser -- akibatnya alamat server
+                        terpampang kepada setiap karyawan dan pasien yang
+                        membuka versi web, dan tombol Browse di bawahnya
+                        memanggil window.api!.pickDownloadFolder() yang tidak
+                        ada di sana sehingga melempar TypeError.
+                        adaJembatanDesktop memeriksa KEMAMPUAN; pola yang sama
+                        sudah dipakai tab Startup di bawah. */}
+                    {adaJembatanDesktop ? (
                       <>
                     <div className="flex flex-col gap-1">
                       <label className="text-gray-300 text-sm">Server</label>
@@ -215,6 +267,54 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                       </div>
                     </div>
                       </>
+                    ) : IS_WEB ? (
+                      <div className="flex flex-col gap-2 max-w-md">
+                        <label className="text-gray-300 text-sm">Download Folder</label>
+                        {dukungFolderWeb() ? (
+                          <>
+                            <div className="flex gap-2">
+                              <input
+                                readOnly
+                                value={folderWeb ?? '(browser download folder)'}
+                                className="flex-1 bg-gray-700 text-white text-sm rounded px-3 py-1.5 outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={handlePilihFolderWeb}
+                                disabled={folderSibuk}
+                                className="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 disabled:opacity-50 text-white text-sm rounded"
+                              >
+                                {folderSibuk ? 'Opening...' : 'Browse'}
+                              </button>
+                            </div>
+                            {folderWeb && (
+                              <button
+                                type="button"
+                                onClick={handleLupakanFolderWeb}
+                                className="self-start text-blue-400 hover:text-blue-300 text-xs underline"
+                              >
+                                Use the browser download folder
+                              </button>
+                            )}
+                            <p className="text-gray-400 text-xs leading-relaxed">
+                              Downloaded files are written straight into this folder. Chrome
+                              may ask you to confirm permission once more after the browser
+                              is closed and reopened &mdash; that is normal behaviour, not a
+                              fault.
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-gray-400 text-xs leading-relaxed">
+                            This browser does not let a web app choose a destination
+                            folder, so downloads go to the browser download folder. Only
+                            Chrome and Edge on a computer support it &mdash; Safari,
+                            including on iPhone, and Firefox do not. In Chrome, the setting
+                            &quot;Ask where to save each file before downloading&quot;
+                            lets you choose a folder for every download.
+                          </p>
+                        )}
+                        {folderGalat && <p className="text-red-400 text-xs">{folderGalat}</p>}
+                      </div>
                     ) : (
                       <p className="text-gray-400 text-sm">Managed by administrator.</p>
                     )}
@@ -243,7 +343,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                     // tidak pernah berpengaruh lebih menyesatkan daripada
                     // kalimat jujur. Pola yang sama dipakai tab General.
                     <p className="text-gray-400 text-sm">
-                      Hanya tersedia di aplikasi desktop.
+                      Only available in the desktop app.
                     </p>
                   ))}
 
@@ -278,47 +378,47 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                     {IS_WEB && (
                       <div className="border-t border-gray-700 pt-3 mt-1 space-y-2">
                         <p className="text-gray-300 text-sm font-medium">
-                          Notifikasi saat aplikasi tertutup
+                          Notifications when the app is closed
                         </p>
                         <p className="text-gray-400 text-xs leading-relaxed">
-                          Dua sakelar di atas hanya bekerja selama tab ini terbuka.
-                          Izin browser di bawah membuat pesan tetap sampai setelah
-                          tab ditutup. Di iPhone, aplikasi harus dipasang ke layar
-                          Home lebih dulu lewat Bagikan &rarr; Tambahkan ke Layar Utama.
+                          The two switches above only work while this tab is open.
+                          The browser permission below keeps messages arriving after
+                          the tab is closed. On iPhone, the app must be added to the
+                          Home Screen first via Share &rarr; Add to Home Screen.
                         </p>
                         {izinPush === 'granted' ? (
                           <div className="flex items-center gap-3">
-                            <p className="text-green-400 text-sm">Izin sudah diberikan.</p>
+                            <p className="text-green-400 text-sm">Permission granted.</p>
                             <button
                               type="button"
                               onClick={handleAktifkanPush}
                               disabled={pushSedangDiproses}
                               className="text-blue-400 hover:text-blue-300 disabled:opacity-50 text-xs underline"
                             >
-                              {pushSedangDiproses ? 'Mendaftar ulang...' : 'Daftarkan ulang'}
+                              {pushSedangDiproses ? 'Re-registering...' : 'Re-register'}
                             </button>
                           </div>
                         ) : izinPush === 'denied' ? (
                           <p className="text-yellow-400 text-xs leading-relaxed">
-                            Izin diblokir di browser ini. Buka setelan situs di browser,
-                            izinkan Notifications, lalu muat ulang halaman.
+                            Permission is blocked in this browser. Open the site settings,
+                            allow Notifications, then reload the page.
                           </p>
                         ) : izinPush === 'perlu-dipasang' ? (
                           <div className="text-yellow-400 text-xs leading-relaxed space-y-1">
                             <p className="font-medium">
-                              Pasang ke layar Home dulu agar notifikasi bisa aktif.
+                              Add to your Home Screen first to enable notifications.
                             </p>
-                            <p>1. Ketuk ikon Bagikan di bilah bawah Safari</p>
-                            <p>2. Gulir ke bawah, pilih Tambahkan ke Layar Utama</p>
-                            <p>3. Ketuk Tambah</p>
+                            <p>1. Tap the Share icon in the Safari toolbar</p>
+                            <p>2. Scroll down and choose Add to Home Screen</p>
+                            <p>3. Tap Add</p>
                             <p>
-                              4. Buka NNI Messenger dari layar Home, login, lalu kembali
-                              ke layar ini
+                              4. Open NNI Messenger from the Home Screen, sign in, then come
+                              back to this screen
                             </p>
                           </div>
                         ) : izinPush === 'tidak-didukung' ? (
                           <p className="text-gray-400 text-sm">
-                            Browser ini tidak mendukung notifikasi latar belakang.
+                            This browser does not support background notifications.
                           </p>
                         ) : (
                           <button
@@ -327,7 +427,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                             disabled={pushSedangDiproses}
                             className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm rounded px-3 py-1.5"
                           >
-                            {pushSedangDiproses ? 'Mengaktifkan...' : 'Aktifkan notifikasi'}
+                            {pushSedangDiproses ? 'Enabling...' : 'Enable notifications'}
                           </button>
                         )}
                         {pushGalat && <p className="text-red-400 text-xs">{pushGalat}</p>}
@@ -339,7 +439,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
                 {activeTab === 'account' && (
                   <div className="flex flex-col gap-3 max-w-sm">
                     <p className="text-gray-400 text-xs">
-                      Ubah password login Anda. Minimal 8 karakter.
+                      Change your login password. Minimum 8 characters.
                     </p>
                     <div className="flex flex-col gap-1">
                       <label className="text-gray-300 text-sm">New Password</label>

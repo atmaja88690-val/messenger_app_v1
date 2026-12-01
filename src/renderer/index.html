@@ -5,10 +5,12 @@
     <!-- WAJIB untuk iOS: tanpa ini WKWebView merender halaman selebar 980px
          lalu memperkecilnya. Android selama ini tertutupi konfigurasi WebView
          Capacitor sehingga tampak normal tanpa meta ini.
-         viewport-fit=cover SENGAJA BELUM ditambahkan: ia mengaktifkan
-         env(safe-area-inset-*), sementara variabel --safe-* di main.css belum
-         dipakai elemen mana pun. Menambahkannya sekarang membuat konten boleh
-         melebar ke area notch tanpa padding yang menahannya.
+         KOREKSI 1 Des 2026: viewport-fit=cover SUDAH ADA di baris di bawah,
+         ditambahkan belakangan (kemungkinan oleh perbaiki-safe-area-ios.mjs)
+         tanpa memperbarui komentar ini. Kalimat lama "SENGAJA BELUM
+         ditambahkan" sudah tidak benar. Yang MASIH benar: variabel --safe-*
+         di main.css belum dipakai elemen mana pun, jadi area notch belum
+         punya padding penahan. Itu utang yang belum dibayar.
          user-scalable=no juga SENGAJA tidak dipakai: itu mematikan pinch-zoom
          gambar yang hari ini masih bisa dilakukan pengguna Android. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -26,12 +28,16 @@
          lewat file://, dan jalur absolut /manifest.json di sana menunjuk akar
          sistem berkas -- 404 di konsol tanpa guna. Relatif benar di ketiganya.
 
-         status-bar-style sengaja "black", BUKAN "black-translucent":
-         translucent menggeser konten ke bawah notch, sementara viewport-fit
-         =cover belum dipasang dan variabel --safe-* di main.css belum dipakai
-         elemen mana pun. Lihat catatan panjang di bsim-web-ios.md bagian 5. -->
+         status-bar-style sengaja "black", BUKAN "black-translucent". Alasan
+         yang saya tulis 30 Nov keliru (mengira viewport-fit=cover belum ada).
+         Alasan yang benar: dalam mode standalone tidak ada bilah Safari yang
+         menutupi apa pun. "black" membuat bilah status hitam padat dengan
+         konten dimulai DI BAWAHNYA -- justru itu yang melindungi dari notch
+         selama --safe-* belum dipakai. "translucent" melakukan kebalikannya.
+         Lihat bsim-push-web-ios-pwa.md bagian 6. -->
     <link rel="manifest" href="./manifest.json" />
     <link rel="apple-touch-icon" href="./icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="NNI Messenger" />

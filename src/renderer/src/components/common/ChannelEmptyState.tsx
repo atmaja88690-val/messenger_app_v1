@@ -35,7 +35,7 @@ export default function ChannelEmptyState({
           </button>
         )}
         {ctaDisabled && (
-          <p className="text-gray-600 text-xs">Fitur aktif setelah WhatsApp Business terhubung.</p>
+          <p className="text-gray-600 text-xs">Available once WhatsApp Business is connected.</p>
         )}
       </div>
     </div>

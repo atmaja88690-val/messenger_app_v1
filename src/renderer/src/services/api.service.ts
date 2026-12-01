@@ -270,6 +270,10 @@ export const adminApi = {
   deactivate: (id: string) => api.patch(`/admin/users/${id}/deactivate`),
   setAdmin: (id: string, isAdmin: boolean) =>
     api.patch(`/admin/users/${id}/set-admin`, { isAdmin }),
+  // Menggantikan setAdmin. Daftar nilainya DIPERIKSA ULANG di server --
+  // isi dropdown bukan pembatasan, hanya kenyamanan.
+  setAccountType: (id: string, accountType: 'USER' | 'ADMIN' | 'PASIEN') =>
+    api.patch(`/admin/users/${id}/account-type`, { accountType }),
   createUser: (data: { username: string; displayName: string; password: string; email?: string }) =>
     api.post('/admin/users', data),
   updateUser: (

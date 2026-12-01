@@ -113,7 +113,7 @@ export default function UserProfileDialog({ onClose }: UserProfileDialogProps) {
     if (!file) return
 
     if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
-      setAvatarError('Hanya JPEG, PNG, WebP, atau GIF yang diizinkan.')
+      setAvatarError('Only JPEG, PNG, WebP or GIF files are allowed.')
       return
     }
     if (file.size > MAX_AVATAR_BYTES) {
@@ -131,7 +131,7 @@ export default function UserProfileDialog({ onClose }: UserProfileDialogProps) {
         user: st.user ? { ...st.user, avatarVersion: data.avatarVersion } : st.user
       }))
     } catch {
-      setAvatarError('Gagal mengunggah foto. Coba lagi.')
+      setAvatarError('Failed to upload the photo. Please try again.')
     } finally {
       setUploadingAvatar(false)
     }
