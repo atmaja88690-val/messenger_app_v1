@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Capacitor } from '@capacitor/core'
 import { isEnabled } from '../../services/notification.service'
 import { IS_WEB, NOTIF_ENABLED_KEY, NOTIF_SOUND_KEY, SERVER_URL } from '../../config/constants'
 import { aktifkanPushWeb, izinNotifikasi } from '../../services/push-web.service'
@@ -31,7 +30,6 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function SettingsDialog({ onClose }: SettingsDialogProps) {
   const [settings, setSettings] = useState<Settings>({ downloadDir: null, openAtLogin: false })
-  const isNative = Capacitor.isNativePlatform()
   // Pemeriksaan KEMAMPUAN, bukan tebakan platform.
   // Capacitor.isNativePlatform() bernilai FALSE di Electron -- memakainya di
   // sini justru akan menyembunyikan tab Startup di satu-satunya platform yang

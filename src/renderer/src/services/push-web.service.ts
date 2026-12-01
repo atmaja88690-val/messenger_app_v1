@@ -113,7 +113,10 @@ export async function aktifkanPushWeb(): Promise<HasilPush> {
       lama ??
       (await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64KeUint8Array(kunci)
+        // TS 5.9 mempersempit BufferSource menjadi ArrayBufferView<ArrayBuffer>,
+        // sementara Uint8Array bertipe ArrayBufferLike. Runtime-nya BENAR --
+        // browser menerima Uint8Array apa adanya; yang tidak cocok hanya tipenya.
+        applicationServerKey: urlBase64KeUint8Array(kunci) as unknown as BufferSource
       }))
   } catch (err) {
     return { ok: false, alasan: 'Push subscription failed: ' + (err as Error).message }
