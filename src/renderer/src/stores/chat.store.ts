@@ -937,3 +937,51 @@ wsService.on('message_ack', (p) =>
 wsService.on('receipt', (p) =>
   useChatStore.getState()._onReceipt(p as { userId: string; seq: string; conversationId: string })
 )
+
+// ──────────────────────────────────────────────────────────────────
+// P7 — kosongkan state chat begitu sesi berakhir.
+//
+// Tanpa ini, logout lalu login sebagai orang lain di jendela yang sama
+// meninggalkan percakapan dan pesan pengguna sebelumnya di layar, dan
+// konsol dipenuhi 403 karena komponen terus meminta data yang bukan
+// miliknya lagi. Sejak peran PASIEN hidup, itu berarti percakapan satu
+// pasien terlihat oleh pasien berikutnya yang memakai perangkat sama.
+//
+// Dipasang sebagai LANGGANAN ke auth.store, bukan panggilan dari dalam
+// logout(). Dua alasannya:
+//   1. auth.store tidak perlu mengimpor chat.store. chat.store sudah
+//      mengimpor auth.store, jadi impor balik akan melingkar.
+//   2. Satu langganan menangkap SEMUA jalur keluar sekaligus, termasuk
+//      hardLogout() di api.service.ts yang tidak melewati logout().
+//
+// Nilai di bawah disalin persis dari state awal create<ChatState>.
+// Skrip penambal memeriksa kesembilan field itu masih ada sebelum menulis.
+function _resetStateChat(): void {
+  useChatStore.setState({
+    conversations: [],
+    activeId: null,
+    messages: {},
+    loadingConvos: false,
+    convosError: null,
+    loadingMsgs: false,
+    readCursors: {},
+    pinnedMsg: {},
+    clipboardMsg: null
+  })
+}
+
+let _masukSebelumnya = useAuthStore.getState().isAuthenticated
+useAuthStore.subscribe(() => {
+  const masuk = useAuthStore.getState().isAuthenticated
+  if (_masukSebelumnya && !masuk) _resetStateChat()
+  _masukSebelumnya = masuk
+})
+
+// Jaring kedua. Bila suatu hari ada jalur keluar yang tidak menyentuh
+// isAuthenticated, peristiwa yang sudah dipakai api.service.ts tetap
+// menangkapnya. removeEventListener lebih dulu supaya tidak menumpuk
+// saat HMR memuat ulang modul ini.
+if (typeof window !== 'undefined') {
+  window.removeEventListener('bsi:logout', _resetStateChat)
+  window.addEventListener('bsi:logout', _resetStateChat)
+}

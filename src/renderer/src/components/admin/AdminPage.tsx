@@ -51,9 +51,9 @@ function CtxItem({ label, icon, danger, disabled, onClick }: {
   )
 }
 
-function UserContextMenu({ u, x, y, isSelf, onClose, onEdit, onToggleActive, onToggleAdmin, onPassword, onDelete }: {
+function UserContextMenu({ u, x, y, isSelf, onClose, onEdit, onToggleActive, onRole, onPassword, onDelete }: {
   u: AdminUser; x: number; y: number; isSelf: boolean; onClose: () => void
-  onEdit: () => void; onToggleActive: () => void; onToggleAdmin: () => void
+  onEdit: () => void; onToggleActive: () => void; onRole: (peran: 'USER' | 'ADMIN' | 'PASIEN') => void
   onPassword: () => void; onDelete: () => void
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -88,8 +88,16 @@ function UserContextMenu({ u, x, y, isSelf, onClose, onEdit, onToggleActive, onT
           <div className="text-xs text-gray-500 truncate">@{u.username}</div>
           {isMod && <div className="mt-1 text-xs text-amber-700">Moderator account - permanently locked</div>}
         </div>
-        <CtxItem icon="*" label={u.accountType === 'ADMIN' ? 'Revoke admin' : 'Make admin'} disabled={locked} onClick={wrap(onToggleAdmin)} />
-        <CtxItem icon="E" label="Edit profil" disabled={locked} onClick={wrap(onEdit)} />
+        {/* Tiga butir peran menggantikan sakelar dua arah yang dicabut.
+            Memanggil ubahPeran -- fungsi yang sama dengan dropdown di baris
+            tabel, lewat /account-type yang memeriksa peran di server. Jalur
+            lama /set-admin tidak memeriksa PASIEN, dan itu sebabnya dibuang.
+            Menu ini satu-satunya jalur ubah peran di layar sempit. */}
+        <CtxItem icon="S" label="Set as Staff" disabled={locked || u.accountType === 'USER'} onClick={wrap(() => onRole('USER'))} />
+        <CtxItem icon="A" label="Set as Admin" disabled={locked || u.accountType === 'ADMIN'} onClick={wrap(() => onRole('ADMIN'))} />
+        <CtxItem icon="P" label="Set as Patient" disabled={locked || (u.accountType as string) === 'PASIEN'} onClick={wrap(() => onRole('PASIEN'))} />
+        <div className="my-1 border-t border-gray-100" />
+        <CtxItem icon="E" label="Edit profile" disabled={locked} onClick={wrap(onEdit)} />
         <CtxItem icon="K" label="Reset password" disabled={deleted || isMod} onClick={wrap(onPassword)} />
         <CtxItem icon="O" label={u.isActive ? 'Deactivate' : 'Activate'} disabled={locked} onClick={wrap(onToggleActive)} />
         <div className="my-1 border-t border-gray-100" />
@@ -187,9 +195,11 @@ export default function AdminPage() {
     } catch (e) { setError(errMsg(e, 'Action failed')) } finally { setBusyId(null) }
   }
 
-  // Pemilih tiga nilai menggantikan sakelar dua arah. toggleAdmin di bawah
-  // dibiarkan: menu konteks tampilan ponsel masih memakainya, dan mencabut
-  // dua jalur sekaligus bukan satu perubahan.
+  // Pemilih tiga nilai menggantikan sakelar dua arah. Jalur lama
+  // adminApi.setAdmin sudah dicabut dari UI: ia memanggil /set-admin yang
+  // tidak memeriksa peran PASIEN, sehingga pasien bisa dijadikan ADMIN
+  // tanpa melewati penjaga /account-type. Dropdown di baris tabel dan
+  // menu klik-kanan kini sama-sama memakai ubahPeran di bawah.
   const ubahPeran = async (u: AdminUser, peran: 'USER' | 'ADMIN' | 'PASIEN') => {
     if (u.id === me?.id) return
     if (peran === (u.accountType as string)) return
@@ -202,14 +212,6 @@ export default function AdminPage() {
     } catch (e) { setError(errMsg(e, 'Action failed')) } finally { setBusyId(null) }
   }
 
-  const toggleAdmin = async (u: AdminUser) => {
-    if (u.id === me?.id) return
-    const makeAdmin = u.accountType !== 'ADMIN'
-    if (!confirm(makeAdmin ? `Make ${u.displayName} an administrator?` : `Revoke administrator rights from ${u.displayName}?`)) return
-    setBusyId(u.id)
-    try { await adminApi.setAdmin(u.id, makeAdmin); await refresh() }
-    catch (e) { setError(errMsg(e, 'Action failed')) } finally { setBusyId(null) }
-  }
 
   const submitCreate = async () => {
     setSaving(true); setError(null)
@@ -507,7 +509,7 @@ export default function AdminPage() {
           onClose={() => setCtx(null)}
           onEdit={() => openEdit(ctx.u)}
           onToggleActive={() => toggleActive(ctx.u)}
-          onToggleAdmin={() => toggleAdmin(ctx.u)}
+          onRole={(peran) => ubahPeran(ctx.u, peran)}
           onPassword={() => { setPwUser(ctx.u); setPw1(''); setPw2(''); setError(null) }}
           onDelete={() => { setDelUser(ctx.u); setDelConfirm(''); setError(null) }}
         />
