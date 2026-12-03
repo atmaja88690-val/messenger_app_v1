@@ -4,6 +4,7 @@ import App from '../App'
 import { getAccessToken } from '../services/auth-token'
 import AdminPage from '../components/admin/AdminPage'
 import DbAdminPage from '../components/admin/DbAdminPage'
+import FileExplorerPage from '../components/admin/FileExplorerPage'
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />
@@ -54,7 +55,18 @@ const dbAdminRoute = createRoute({
   component: DbAdminPage
 })
 
-const routeTree = rootRoute.addChildren([loginRoute, chatRoute, adminRoute, dbAdminRoute])
+const filesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/files',
+  beforeLoad: () => {
+    if (!getAccessToken()) {
+      throw redirect({ to: '/login' })
+    }
+  },
+  component: FileExplorerPage
+})
+
+const routeTree = rootRoute.addChildren([loginRoute, chatRoute, adminRoute, dbAdminRoute, filesRoute])
 
 export const router = createRouter({ routeTree, history: createHashHistory() })
 

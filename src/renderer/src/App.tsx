@@ -254,6 +254,14 @@ function App() {
               DB Admin
             </button>
           )}
+          {user?.accountType === 'MODERATOR' && (
+            <button
+              onClick={() => navigate({ to: '/files' })}
+              className="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-md text-white"
+            >
+              Files
+            </button>
+          )}
           <span className="hidden sm:inline truncate max-w-[10rem]">
             {user?.displayName ?? user?.username ?? '...'}
           </span>
