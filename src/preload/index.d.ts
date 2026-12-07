@@ -22,7 +22,6 @@ interface MenuBridge {
 // Extend base ElectronAPI dengan fitur tambahan
 interface ElectronAPI extends BaseElectronAPI {
   openFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
-  hasDefaultApp: (extension: string) => Promise<{ ok: boolean; hasApp?: boolean; error?: string }>
 }
 
 declare global {

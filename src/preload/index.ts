@@ -57,10 +57,7 @@ const electronAPI = {
   ...baseElectronAPI,
   // Buka file dengan default application
   openFile: (filePath: string) =>
-    ipcRenderer.invoke('file:open', filePath),
-  // Cek apakah ada default app untuk extension
-  hasDefaultApp: (extension: string) =>
-    ipcRenderer.invoke('file:hasDefaultApp', extension)
+    ipcRenderer.invoke('file:open', filePath)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

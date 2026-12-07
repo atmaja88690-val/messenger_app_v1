@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, Menu, dialog, clipboard, nativeImage, Notification, Tray, type MenuItemConstructorOptions } from 'electron'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { readFile, writeFile } from 'fs/promises'
-import { existsSync, mkdirSync, readdirSync, cpSync, writeFileSync, unlinkSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, cpSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { startLocalServer } from './local-server'
 import icon from '../../resources/icon.png?asset'
@@ -303,6 +303,19 @@ app.whenReady().then(async () => {
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
 
+  // Jalur yang BOLEH dibuka file:open -- hanya yang memang ditulis
+  // aplikasi ini lewat file:saveAs pada sesi yang sedang berjalan.
+  //
+  // existsSync hanya memastikan berkasnya ADA, bukan bahwa kita yang
+  // menulisnya. Tanpa daftar ini, file:open menerima jalur apa pun dari
+  // renderer dan membukanya -- termasuk berkas yang tidak ada
+  // hubungannya dengan aplikasi ini.
+  //
+  // Umurnya sama dengan localPath di AttachmentFile.tsx: keduanya hilang
+  // saat aplikasi ditutup. Jadi penjaga ini tidak menghilangkan
+  // kemampuan apa pun yang sebelumnya ada.
+  const jalurTersimpan = new Set<string>()
+
   // Save File As native: renderer kirim nama file + byte (Uint8Array),
   // main buka dialog OS asli lalu tulis ke lokasi pilihan user.
   // Return: { ok: true, canceled?: boolean, filePath?: string } atau { ok: false, error: string }.
@@ -318,6 +331,7 @@ app.whenReady().then(async () => {
         return { ok: true, canceled: true }
       }
       await writeFile(result.filePath, Buffer.from(data))
+      jalurTersimpan.add(resolve(result.filePath))
       return { ok: true, canceled: false, filePath: result.filePath }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -383,26 +397,20 @@ app.whenReady().then(async () => {
   // Penyimpanan tetap satu pintu lewat settings:set (dipanggil renderer).
   ipcMain.handle('file:open', async (_event, filePath: string) => {
     try {
-      if (!existsSync(filePath)) {
-        return { ok: false, error: 'File tidak ditemukan' }
+      const jalur = resolve(filePath)
+
+      // Penjaga pertama: hanya jalur yang memang ditulis aplikasi ini.
+      if (!jalurTersimpan.has(jalur)) {
+        return { ok: false, error: 'Path not allowed' }
       }
-      const errorMessage = await shell.openPath(filePath)
+      if (!existsSync(jalur)) {
+        return { ok: false, error: 'File not found' }
+      }
+
+      const errorMessage = await shell.openPath(jalur)
       return errorMessage === '' ? { ok: true } : { ok: false, error: errorMessage }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('file:hasDefaultApp', async (_event, extension: string) => {
-    const tempPath = join(app.getPath('temp'), `nnim-probe${extension}`)
-    try {
-      writeFileSync(tempPath, '')
-      const result = await shell.openPath(tempPath)
-      return { ok: true, hasApp: result === '' }
-    } catch (err) {
-      return { ok: false, error: String(err) }
-    } finally {
-      try { unlinkSync(tempPath) } catch { /* abaikan */ }
     }
   })
 

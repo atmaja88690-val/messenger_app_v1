@@ -188,7 +188,7 @@ export default function AttachmentFile({ attachment, mine }: Props) {
             <span className="text-2xl flex-shrink-0 leading-none">{iconFor(attachment.fileName)}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-gray-800 truncate">{attachment.fileName}</span>
-              <span className="block text-[11px] text-green-600">✓ Tersimpan</span>
+              <span className="block text-[11px] text-green-600">✓ Saved</span>
             </span>
           </div>
 
@@ -198,20 +198,20 @@ export default function AttachmentFile({ attachment, mine }: Props) {
             <button
               onClick={() => { setDownloaded(false); setLocalPath(null) }}
               disabled={busy}
-              title="Unduh ulang ke lokasi lain"
+              title="Download again to another location"
               className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-gray-500 hover:bg-gray-100 transition-colors border-r border-gray-200 ${
                 busy ? 'opacity-60 cursor-wait' : ''
               }`}
             >
               <span>⬇</span>
-              <span>Unduh ulang</span>
+              <span>Download again</span>
             </button>
 
             {/* Buka file */}
             <button
               onClick={handleOpen}
               disabled={busy}
-              title="Buka file dengan aplikasi default"
+              title="Open with the default application"
               className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium transition-colors ${
                 mine
                   ? 'text-green-700 hover:bg-green-50'
@@ -219,7 +219,7 @@ export default function AttachmentFile({ attachment, mine }: Props) {
               } ${busy ? 'opacity-60 cursor-wait' : ''}`}
             >
               <span>📂</span>
-              <span>{busy ? 'Membuka...' : 'Buka File'}</span>
+              <span>{busy ? 'Opening...' : 'Open file'}</span>
             </button>
           </div>
         </div>
