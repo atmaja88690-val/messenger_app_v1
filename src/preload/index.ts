@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { electronAPI as baseElectronAPI } from '@electron-toolkit/preload'
 
 // Custom APIs for renderer — jembatan menu native (main) → React (renderer).
 // Tiap on* mengembalikan unsubscribe function untuk dipanggil di useEffect cleanup,
@@ -50,6 +50,17 @@ const api = {
   // Toast lewat main process (timeoutType 'never'). Resolve: clicked/closed/failed/unsupported.
   showNotification: (opts: { title: string; body: string; silent?: boolean }) =>
     ipcRenderer.invoke('notify:show', opts)
+}
+
+// Extended Electron API dengan fitur file operations
+const electronAPI = {
+  ...baseElectronAPI,
+  // Buka file dengan default application
+  openFile: (filePath: string) =>
+    ipcRenderer.invoke('file:open', filePath),
+  // Cek apakah ada default app untuk extension
+  hasDefaultApp: (extension: string) =>
+    ipcRenderer.invoke('file:hasDefaultApp', extension)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

@@ -39,6 +39,8 @@ interface Props {
 export default function AttachmentFile({ attachment, mine }: Props) {
   const [busy, setBusy] = useState(false)
   const [errDetail, setErrDetail] = useState('')
+  const [downloaded, setDownloaded] = useState(false)
+  const [localPath, setLocalPath] = useState<string | null>(null)
 
   const handleDownload = async (): Promise<void> => {
     if (busy) return
@@ -62,39 +64,57 @@ export default function AttachmentFile({ attachment, mine }: Props) {
         const { uri } = await Filesystem.getUri({ directory: Directory.Cache, path: name })
         await Share.share({ title: name, url: uri })
       } else {
-        // Cabang ini melayani WEB dan ELECTRON sekaligus. Yang memisahkan
-        // keduanya adalah dukungFolderWeb(), yang mensyaratkan IS_WEB --
-        // jadi Electron melewatinya dan tetap memakai <a download>.
-        //
-        // Impor DINAMIS: File System Access API hanya ada di Chromium.
-        // Menariknya ke bundle utama berarti membebani setiap pemakai
-        // iPhone dengan kode yang tidak akan pernah dijalankan di sana.
-        //
-        // IZIN: requestPermission() butuh gestur pengguna yang masih
-        // hangat, sementara ada dua await sebelum titik ini. Pada unduhan
-        // PERTAMA setelah peramban dibuka ulang, izinnya bisa lewat
-        // tenggat dan jatuh ke unduhan browser satu kali. Itu diterima:
-        // pemakai tetap mendapat berkasnya.
-        let tersimpan = false
-        try {
-          const { dukungFolderWeb, simpanKeFolderWeb } = await import(
-            '../../services/folder-unduhan.service'
-          )
-          if (dukungFolderWeb()) {
-            const blob = await (await fetch(url)).blob()
-            tersimpan = await simpanKeFolderWeb(name, blob)
+        // ELECTRON: Gunakan saveFileAs dialog untuk save + dapatkan path
+        if (window.api?.saveFileAs) {
+          const blob = await (await fetch(url)).blob()
+          const arrayBuffer = await blob.arrayBuffer()
+          const uint8Array = new Uint8Array(arrayBuffer)
+          
+          const result = await window.api.saveFileAs(name, uint8Array)
+          
+          if (result.ok) {
+            if (!result.canceled && result.filePath) {
+              setLocalPath(result.filePath)
+              setDownloaded(true)
+            } else if (result.canceled) {
+              // User membatalkan dialog - tidak ada error
+              setBusy(false)
+              return
+            }
           }
-        } catch (e) {
-          console.warn('[AttachmentFile] folder pilihan gagal, pakai unduhan browser:', e)
-        }
+        } else {
+          // Cabang WEB: pakai File System Access API atau <a download>
+          //
+          // Impor DINAMIS: File System Access API hanya ada di Chromium.
+          // Menariknya ke bundle utama berarti membebani setiap pemakai
+          // iPhone dengan kode yang tidak akan pernah dijalankan di sana.
+          //
+          // IZIN: requestPermission() butuh gestur pengguna yang masih
+          // hangat, sementara ada dua await sebelum titik ini. Pada unduhan
+          // PERTAMA setelah peramban dibuka ulang, izinnya bisa lewat
+          // tenggat dan jatuh ke unduhan browser satu kali. Itu diterima:
+          // pemakai tetap mendapat berkasnya.
+          let tersimpan = false
+          try {
+            const { dukungFolderWeb, simpanKeFolderWeb } = await import(
+              '../../services/folder-unduhan.service'
+            )
+            if (dukungFolderWeb()) {
+              const blob = await (await fetch(url)).blob()
+              tersimpan = await simpanKeFolderWeb(name, blob)
+            }
+          } catch (e) {
+            console.warn('[AttachmentFile] folder pilihan gagal, pakai unduhan browser:', e)
+          }
 
-        if (!tersimpan) {
-          const a = document.createElement('a')
-          a.href = url
-          a.download = name
-          document.body.appendChild(a)
-          a.click()
-          a.remove()
+          if (!tersimpan) {
+            const a = document.createElement('a')
+            a.href = url
+            a.download = name
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+          }
         }
       }
     } catch (err) {
@@ -111,27 +131,106 @@ export default function AttachmentFile({ attachment, mine }: Props) {
     }
   }
 
+  // Handler untuk OPEN file (klik kedua) - hanya di Electron
+  const handleOpen = async (): Promise<void> => {
+    if (!localPath || !window.electron?.openFile) return
+
+    setBusy(true)
+    setErrDetail('')
+    try {
+      const result = await window.electron.openFile(localPath)
+
+      if (!result.ok) {
+        setErrDetail(`Cannot open: ${result.error}`)
+      }
+    } catch (err) {
+      const msg = (err as { message?: string })?.message
+      setErrDetail(`Failed to open file: ${msg ?? 'unknown error'}`)
+      console.error('[AttachmentFile] open gagal', localPath, err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="mb-1">
-      <button
-        onClick={handleDownload}
-        disabled={busy}
-        title={busy ? 'Downloading...' : 'Download'}
-        className={`w-full max-w-[17rem] flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition-colors ${
-          mine ? 'bg-white/60 border-green-200 hover:bg-white' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
-        } ${busy ? 'opacity-60 cursor-wait' : ''}`}
-      >
-        <span className="text-2xl flex-shrink-0 leading-none">{iconFor(attachment.fileName)}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm text-gray-800 truncate">{attachment.fileName}</span>
-          <span className="block text-[11px] text-gray-500">
-            {busy ? 'Downloading...' : formatBytes(attachment.sizeBytes)}
+      {/* Tombol Download — tampil selama belum tersimpan di Electron,
+          atau selalu di Web/Mobile karena tidak ada localPath */}
+      {!downloaded && (
+        <button
+          onClick={handleDownload}
+          disabled={busy}
+          title={busy ? 'Downloading...' : 'Download'}
+          className={`w-full max-w-[17rem] flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition-colors ${
+            mine ? 'bg-white/60 border-green-200 hover:bg-white' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+          } ${busy ? 'opacity-60 cursor-wait' : ''}`}
+        >
+          <span className="text-2xl flex-shrink-0 leading-none">{iconFor(attachment.fileName)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-gray-800 truncate">{attachment.fileName}</span>
+            <span className="block text-[11px] text-gray-500">
+              {busy ? 'Downloading...' : formatBytes(attachment.sizeBytes)}
+            </span>
           </span>
-        </span>
-        <span className="text-gray-400 flex-shrink-0 text-sm">⬇</span>
-      </button>
+          <span className="text-gray-400 flex-shrink-0 text-sm">⬇</span>
+        </button>
+      )}
+
+      {/* Tombol Open — muncul setelah download sukses di Electron */}
+      {downloaded && localPath && (
+        <div className="flex flex-col gap-1">
+          {/* Baris atas: nama file */}
+          <div
+            className={`w-full max-w-[17rem] flex items-center gap-2.5 px-2.5 py-1.5 rounded-t-lg border-x border-t ${
+              mine ? 'bg-white/60 border-green-200' : 'bg-gray-50 border-gray-200'
+            }`}
+          >
+            <span className="text-2xl flex-shrink-0 leading-none">{iconFor(attachment.fileName)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-gray-800 truncate">{attachment.fileName}</span>
+              <span className="block text-[11px] text-green-600">✓ Tersimpan</span>
+            </span>
+          </div>
+
+          {/* Baris bawah: dua tombol */}
+          <div className="w-full max-w-[17rem] flex rounded-b-lg border overflow-hidden border-gray-200">
+            {/* Unduh ulang */}
+            <button
+              onClick={() => { setDownloaded(false); setLocalPath(null) }}
+              disabled={busy}
+              title="Unduh ulang ke lokasi lain"
+              className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-gray-500 hover:bg-gray-100 transition-colors border-r border-gray-200 ${
+                busy ? 'opacity-60 cursor-wait' : ''
+              }`}
+            >
+              <span>⬇</span>
+              <span>Unduh ulang</span>
+            </button>
+
+            {/* Buka file */}
+            <button
+              onClick={handleOpen}
+              disabled={busy}
+              title="Buka file dengan aplikasi default"
+              className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                mine
+                  ? 'text-green-700 hover:bg-green-50'
+                  : 'text-blue-700 hover:bg-blue-50'
+              } ${busy ? 'opacity-60 cursor-wait' : ''}`}
+            >
+              <span>📂</span>
+              <span>{busy ? 'Membuka...' : 'Buka File'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Error message */}
       {errDetail !== '' && (
-        <div className="mt-1 text-[11px] text-red-600">Download failed: {errDetail}</div>
+        <div className="mt-1 text-[11px] text-red-600">
+          {downloaded ? 'Error: ' : 'Download failed: '}
+          {errDetail}
+        </div>
       )}
     </div>
   )

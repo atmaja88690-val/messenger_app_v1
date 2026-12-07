@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, Menu, dialog, clipboard, nativeImage, Notification, Tray, type MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
 import { readFile, writeFile } from 'fs/promises'
-import { existsSync, mkdirSync, readdirSync, cpSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, cpSync, writeFileSync, unlinkSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { startLocalServer } from './local-server'
 import icon from '../../resources/icon.png?asset'
@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
 
   // Save File As native: renderer kirim nama file + byte (Uint8Array),
   // main buka dialog OS asli lalu tulis ke lokasi pilihan user.
-  // Return: { ok: true, canceled?: boolean } atau { ok: false, error: string }.
+  // Return: { ok: true, canceled?: boolean, filePath?: string } atau { ok: false, error: string }.
   ipcMain.handle('file:saveAs', async (_event, fileName: string, data: Uint8Array) => {
     try {
       const settings = await readSettings()
@@ -318,7 +318,7 @@ app.whenReady().then(async () => {
         return { ok: true, canceled: true }
       }
       await writeFile(result.filePath, Buffer.from(data))
-      return { ok: true, canceled: false }
+      return { ok: true, canceled: false, filePath: result.filePath }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -381,6 +381,31 @@ app.whenReady().then(async () => {
 
   // settings:pickFolder -- dialog pilih folder SAJA, tidak menyimpan.
   // Penyimpanan tetap satu pintu lewat settings:set (dipanggil renderer).
+  ipcMain.handle('file:open', async (_event, filePath: string) => {
+    try {
+      if (!existsSync(filePath)) {
+        return { ok: false, error: 'File tidak ditemukan' }
+      }
+      const errorMessage = await shell.openPath(filePath)
+      return errorMessage === '' ? { ok: true } : { ok: false, error: errorMessage }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('file:hasDefaultApp', async (_event, extension: string) => {
+    const tempPath = join(app.getPath('temp'), `nnim-probe${extension}`)
+    try {
+      writeFileSync(tempPath, '')
+      const result = await shell.openPath(tempPath)
+      return { ok: true, hasApp: result === '' }
+    } catch (err) {
+      return { ok: false, error: String(err) }
+    } finally {
+      try { unlinkSync(tempPath) } catch { /* abaikan */ }
+    }
+  })
+
   ipcMain.handle('settings:pickFolder', async () => {
     const result = await dialog.showOpenDialog({
       title: 'Choose Download Folder',
