@@ -1,4 +1,4 @@
-import { WS_URL, IS_WEB } from '../config/constants'
+import { WS_URL, IS_WEB, IS_IOS_PWA } from '../config/constants'
 import { getAccessToken, setAccessToken } from './auth-token'
 import type { WsEvent, WsEventType } from '../types'
 import { isRefreshInFlight } from './token-scheduler.service'
@@ -83,21 +83,30 @@ class WsService {
       this.stopPing()
       this.clearPongWatchdog()
       this.ws = null
-      // WEB: 4001 = sesi dicabut server (tenggang habis / logout / kedaluwarsa).
-      // Web tidak punya refresh token -> berhenti menyambung ulang, kembali ke login.
-      if (IS_WEB && ev.code === 4001) {
+      // TAB SAFARI: 4001 = sesi dicabut server (tenggang habis / logout /
+      // kedaluwarsa). Tab tidak punya refresh token -> berhenti menyambung
+      // ulang, kembali ke login.
+      //
+      // PWA TERPASANG dikecualikan dan jatuh ke cabang di bawahnya. Dua cabang
+      // ini adalah SATU peristiwa yang sama; mengubah salah satu saja membuat
+      // PWA jatuh ke dua-duanya atau tidak ke mana-mana.
+      if (IS_WEB && !IS_IOS_PWA && ev.code === 4001) {
         console.warn(`[WS] 4001 (${ev.reason}) -- sesi web berakhir, kembali ke login`)
         this.shouldReconnect = false
         window.dispatchEvent(new Event('bsi:logout'))
         return
       }
 
-      // NATIVE: 4001 = server menolak token (kedaluwarsa / sesi dicabut).
-      // Menyambung ulang dengan token yang sama tidak akan menghidupkannya.
-      // Putus perulangan, lalu minta SATU refresh. auth.store yang
-      // memutuskan hasilnya: sukses -> reconnectNow(), gagal -> spanduk.
-      // Tidak ada token yang dihapus di sini.
-      if (!IS_WEB && ev.code === 4001) {
+      // NATIVE dan PWA TERPASANG: 4001 = server menolak token (kedaluwarsa /
+      // sesi dicabut). Menyambung ulang dengan token yang sama tidak akan
+      // menghidupkannya. Putus perulangan, lalu minta SATU refresh.
+      // auth.store yang memutuskan hasilnya: sukses -> reconnectNow(),
+      // gagal -> spanduk. Tidak ada token yang dihapus di sini.
+      //
+      // Pintu masuknya refreshKarenaWsDitolak di auth.store.ts, yang juga
+      // harus mengecualikan PWA -- kalau tidak, cabang ini memanggil fungsi
+      // yang langsung pulang 'lewati'.
+      if ((!IS_WEB || IS_IOS_PWA) && ev.code === 4001) {
         this.shouldReconnect = false
         const sekarang = Date.now()
         if (sekarang - this.lastAuthRejectAt < AUTH_REJECT_COOLDOWN_MS) {

@@ -11,7 +11,7 @@
 
 import { create } from 'zustand'
 import type { User } from '../types'
-import { TOKEN_KEY, REFRESH_KEY, IS_WEB } from '../config/constants'
+import { TOKEN_KEY, REFRESH_KEY, IS_WEB, IS_IOS_PWA } from '../config/constants'
 import { getAccessToken, setAccessToken, removeAccessToken } from '../services/auth-token'
 import { authApi, usersApi } from '../services/api.service'
 import { wsService } from '../services/ws.service'
@@ -46,8 +46,11 @@ interface AuthState {
  * token-scheduler wrap callback dgn isRefreshing lock — auth.store tidak perlu setRefreshing().
  */
 function startProactiveRefreshCycle(accessToken: string): void {
-  // WEB tidak punya refresh token; SERVER yang memperbarui token lewat WS.
-  if (IS_WEB) return
+  // TAB SAFARI tidak punya refresh token; SERVER yang memperbarui token lewat
+  // WS. PWA terpasang PUNYA, jadi ia ikut siklus proaktif seperti APK/EXE --
+  // dan itu yang menyegarkan tokennya saat aplikasi dibuka lagi sesudah
+  // di-swipe, ketika soketnya sudah lama mati.
+  if (IS_WEB && !IS_IOS_PWA) return
   scheduleProactiveRefresh(accessToken, async (): Promise<void> => {
     const refreshToken = localStorage.getItem(REFRESH_KEY)
     if (!refreshToken) return
@@ -92,9 +95,12 @@ function startProactiveRefreshCycle(accessToken: string): void {
  * No-op aman di Electron (Preferences kosong kalau belum pernah di-set di situ).
  */
 export async function restoreAuthTokensFromPreferences(): Promise<void> {
-  // WEB: tidak ada token persisten. Sekaligus sapu sisa token era lama, saat
-  // web masih memakai /login native (localStorage + cermin Preferences).
-  if (IS_WEB) {
+  // TAB SAFARI: tidak ada token persisten. Sekaligus sapu sisa token era lama,
+  // saat web masih memakai /login native (localStorage + cermin Preferences).
+  //
+  // PWA TERPASANG dikecualikan: justru di situlah tokennya tinggal, dan
+  // penyapuan ini akan menghapus persis yang baru saja dibuat.
+  if (IS_WEB && !IS_IOS_PWA) {
     const lama = window.localStorage
     lama.removeItem(TOKEN_KEY)
     lama.removeItem(REFRESH_KEY)
@@ -144,7 +150,11 @@ function tolakanAuth(err: unknown): boolean {
 }
 
 async function refreshKarenaWsDitolak(): Promise<HasilRefreshWs> {
-  if (IS_WEB) return 'lewati'
+  // PWA terpasang ikut jalur ini. Ia PINTU MASUK cabang 4001 native di
+  // ws.service.ts -- tanpa pengecualian di sini, cabang itu memanggil fungsi
+  // yang langsung pulang 'lewati', dan soket yang ditolak tidak pernah
+  // disegarkan. Dua tempat itu harus berubah bersama; satu saja tidak cukup.
+  if (IS_WEB && !IS_IOS_PWA) return 'lewati'
   if (isRefreshInFlight()) return 'lewati'
   const refreshToken = localStorage.getItem(REFRESH_KEY)
   if (!refreshToken) return 'gagal'
@@ -281,9 +291,12 @@ export const useAuthStore = create<AuthState>((set) => {
       try {
         const { data } = await authApi.login(username, password)
         setAccessToken(data.accessToken)
-        // WEB: tidak ada refresh token dan tidak ada cermin Preferences
-        // (di browser Preferences = localStorage, yang justru ingin dihindari).
-        if (!IS_WEB) {
+        // PWA TERPASANG: refresh token disimpan di localStorage, TANPA cermin
+        // Preferences -- di browser Preferences dialasi localStorage juga,
+        // jadi cermin itu menambah jalur tanpa menambah ketahanan.
+        if (IS_IOS_PWA) {
+          localStorage.setItem(REFRESH_KEY, data.refreshToken)
+        } else if (!IS_WEB) {
           Preferences.set({ key: TOKEN_KEY, value: data.accessToken }).catch(() => {})
           localStorage.setItem(REFRESH_KEY, data.refreshToken)
           Preferences.set({ key: REFRESH_KEY, value: data.refreshToken }).catch(() => {})

@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
-import { API_URL, TOKEN_KEY, REFRESH_KEY, IS_WEB } from '../config/constants'
+import { API_URL, TOKEN_KEY, REFRESH_KEY, IS_WEB, IS_IOS_PWA } from '../config/constants'
 import { getAccessToken, setAccessToken, removeAccessToken } from './auth-token'
 import type { LoginResponse, AuthTokens, UserStatus, User } from '../types'
 import {
@@ -146,10 +146,16 @@ api.interceptors.response.use(
       return api(original)
     }
 
-    // WEB: tidak ada refresh token. Token hanya diperbarui server lewat WS
-    // (token_renew). 401 yang TIDAK basi (sudah dicek di atas) berarti sesi
-    // sudah dicabut server -> kembali ke login. Native tidak melewati blok ini.
-    if (IS_WEB) {
+    // TAB SAFARI: tidak ada refresh token. Token hanya diperbarui server lewat
+    // WS (token_renew). 401 yang TIDAK basi (sudah dicek di atas) berarti sesi
+    // sudah dicabut server -> kembali ke login.
+    //
+    // PWA TERPASANG melewati blok ini dan jatuh ke jalur di bawahnya -- jalur
+    // yang sama dengan APK dan EXE -- karena ia MEMANG punya refresh token.
+    // Tanpa pengecualian ini, PWA yang tokennya kedaluwarsa akan di-logout
+    // alih-alih disegarkan, dan gejalanya sama persis dengan sebelum
+    // seluruh pekerjaan ini.
+    if (IS_WEB && !IS_IOS_PWA) {
       hardLogout()
       return Promise.reject(error)
     }
@@ -214,8 +220,17 @@ api.interceptors.response.use(
 // Auth
 export const authApi = {
   login: (username: string, password: string) =>
-    // WEB memakai rute khusus: sesi bertanda WEB, tanpa refresh token.
-    api.post<LoginResponse>(IS_WEB ? '/auth/web/login' : '/auth/login', { username, password }),
+    // WEB memakai rute khusus: sesi bertanda platform WEB.
+    //
+    // { pwa: true } hanya dikirim dari PWA TERPASANG. Server membacanya dan
+    // menyerahkan refreshToken, menandai sesinya deviceLabel "PWA", dan
+    // memberinya umur 30 hari alih-alih 12 jam (backend commit edc2af7).
+    // Tanpa penanda itu, balasannya SAMA PERSIS seperti sebelumnya -- tab
+    // Safari tidak melihat perbedaan apa pun.
+    api.post<LoginResponse>(
+      IS_WEB ? '/auth/web/login' : '/auth/login',
+      IS_IOS_PWA ? { username, password, pwa: true } : { username, password }
+    ),
   logout: () =>
     axios.post(
       `${API_URL}/auth/logout`,
