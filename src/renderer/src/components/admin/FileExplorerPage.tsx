@@ -3,10 +3,15 @@
 // Dua tab:
 //   Backups        daftar isi /app/backend/backups: dump .sql dan
 //                  arsip teks percakapan .txt
-//   Object storage MinIO. Belum ada backendnya; rute /api/files pernah
-//                  dirancang lalu hilang bersama cabang yang tidak
-//                  pernah masuk Git. Tab ini menyatakan itu apa adanya
-//                  alih-alih memanggil rute yang akan menjawab 404.
+//   Object storage MinIO lewat /api/files -- backendnya commit aa4a693,
+//                  ditulis ulang 7 Des 2026 sesudah versi 22 September
+//                  hilang bersama suntingan yang tidak pernah masuk Git.
+//                  HANYA BACA: tanpa hapus, unggah, ganti nama, pratinjau.
+//
+// Berkas MinIO DIALIRKAN lewat API, bukan diberikan sebagai presigned URL.
+// s3Public menunjuk host yang tidak punya blok lokasi nginx sama sekali dan
+// MinIO mengikat 127.0.0.1 saja, jadi presigned akan terbit rapi lalu gagal
+// dimuat -- fitur yang kelihatan selesai padahal tidak.
 //
 // Cara menyimpan blob DISALIN dari DbAdminPage.handleDownload:
 // URL.createObjectURL, <a download>, revokeObjectURL. Itu jalur yang
@@ -19,7 +24,7 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { dbAdminApi } from '../../services/api.service'
+import { dbAdminApi, filesApi } from '../../services/api.service'
 import { useAuthStore } from '../../stores/auth.store'
 
 type Tab = 'backup' | 'objek'
@@ -29,6 +34,19 @@ interface BackupEntry {
   filename: string
   sizeBytes: number
   createdAt: string
+}
+
+// Bentuk balasan /api/files, menyalin bentuk yang dikembalikan
+// files.routes.ts commit aa4a693 -- bukan karangan.
+interface BucketEntry {
+  name: string
+  label: string
+}
+
+interface ObjectEntry {
+  key: string
+  size: number
+  lastModified: string | null
 }
 
 function formatSize(bytes: number): string {
@@ -46,6 +64,13 @@ export default function FileExplorerPage() {
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('backup')
   const [saring, setSaring] = useState<Saring>('semua')
+  const [buckets, setBuckets] = useState<BucketEntry[]>([])
+  const [bucket, setBucket] = useState<string>('')
+  const [prefix, setPrefix] = useState<string>('')
+  const [folders, setFolders] = useState<string[]>([])
+  const [objects, setObjects] = useState<ObjectEntry[]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loadingObjek, setLoadingObjek] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -80,6 +105,80 @@ export default function FileExplorerPage() {
       setError('Failed to download the file.')
     }
   }
+
+  // Daftar bucket dimuat saat tab Object storage PERTAMA dibuka, bukan
+  // di useEffect awal. Halaman ini paling sering dibuka untuk tab
+  // Backups, dan memanggil /api/files di sana berarti satu permintaan
+  // yang tidak pernah dipakai.
+  const loadBuckets = async () => {
+    try {
+      const { data } = await filesApi.listBuckets()
+      const daftar: BucketEntry[] = data
+      setBuckets(daftar)
+      if (daftar.length > 0) setBucket(daftar[0].name)
+    } catch {
+      setError('Failed to load the bucket list.')
+    }
+  }
+
+  // cursor null = muat dari awal. cursor berisi = tambahkan ke bawah.
+  // Server mengembalikan prefixes pada SETIAP halaman, jadi saat
+  // menambah keduanya ikut ditambah -- menggantinya akan membuat folder
+  // yang sudah tampil hilang begitu "Load more" ditekan.
+  const loadObjects = async (b: string, p: string, c: string | null) => {
+    if (!b) return
+    setLoadingObjek(true)
+    setError(null)
+    try {
+      const { data } = await filesApi.listObjects(b, p, c)
+      const folderBaru: string[] = data.prefixes
+      const objekBaru: ObjectEntry[] = data.objects
+      if (c) {
+        setFolders((lama) => lama.concat(folderBaru))
+        setObjects((lama) => lama.concat(objekBaru))
+      } else {
+        setFolders(folderBaru)
+        setObjects(objekBaru)
+      }
+      setCursor(data.cursor)
+    } catch {
+      setError('Failed to list the bucket contents.')
+    } finally {
+      setLoadingObjek(false)
+    }
+  }
+
+  useEffect(() => {
+    if (tab === 'objek' && buckets.length === 0) loadBuckets()
+  }, [tab])
+
+  // Ganti bucket atau pindah folder = muat dari awal, cursor dibuang.
+  useEffect(() => {
+    if (tab === 'objek' && bucket) loadObjects(bucket, prefix, null)
+  }, [tab, bucket, prefix])
+
+  // Bentuknya disalin dari handleDownload di atas: URL.createObjectURL,
+  // <a download>, revokeObjectURL. Jalur itu sudah terbukti jalan di
+  // Electron, web, dan Android.
+  const handleDownloadObject = async (key: string) => {
+    try {
+      const blob = await filesApi.downloadObject(bucket, key)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = key.split('/').pop() || 'download'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Failed to download the file.')
+    }
+  }
+
+  // "attachments / voice / 2026" -- tiap bagian bisa diklik untuk naik.
+  const bagianPrefix = prefix.split('/').filter(Boolean)
+  const naikKe = (i: number) => setPrefix(bagianPrefix.slice(0, i + 1).join('/') + '/')
 
   // Penyaringan di sisi klien saja. Server tetap mengembalikan semuanya;
   // ini cuma menyembunyikan baris, bukan membatasi hak.
@@ -119,6 +218,24 @@ export default function FileExplorerPage() {
     </button>
   )
 
+  const cipBucket = (b: BucketEntry) => (
+    <button
+      key={b.name}
+      onClick={() => {
+        setBucket(b.name)
+        setPrefix('')
+      }}
+      className={
+        'px-2.5 py-1 text-xs rounded-md border ' +
+        (bucket === b.name
+          ? 'bg-[#4aa3df] text-white border-[#4aa3df]'
+          : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-100')
+      }
+    >
+      {b.label}
+    </button>
+  )
+
   const cip = (s: Saring, label: string) => (
     <button
       onClick={() => setSaring(s)}
@@ -154,23 +271,23 @@ export default function FileExplorerPage() {
           <>
             <div className="flex items-center justify-between mb-4 gap-3">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {cip('semua', 'Semua (' + backups.length + ')')}
+                {cip('semua', 'All (' + backups.length + ')')}
                 {cip('sql', 'Database (' + jumlah.sql + ')')}
-                {cip('txt', 'Arsip teks (' + jumlah.txt + ')')}
+                {cip('txt', 'Text archives (' + jumlah.txt + ')')}
               </div>
               <button
                 onClick={() => load()}
                 disabled={loading}
                 className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg disabled:opacity-50 flex-shrink-0"
               >
-                Muat ulang
+                Reload
               </button>
             </div>
 
             {loading ? (
-              <p className="text-gray-400 text-sm">Memuat...</p>
+              <p className="text-gray-400 text-sm">Loading...</p>
             ) : terlihat.length === 0 ? (
-              <p className="text-gray-400 text-sm">Tidak ada berkas pada saringan ini.</p>
+              <p className="text-gray-400 text-sm">No files match this filter.</p>
             ) : (
               <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
                 {terlihat.map((b) => (
@@ -185,7 +302,7 @@ export default function FileExplorerPage() {
                       onClick={() => handleDownload(b.filename)}
                       className="px-2.5 py-1 text-xs border border-gray-200 rounded-md text-gray-700 hover:bg-gray-100 flex-shrink-0"
                     >
-                      Unduh
+                      Download
                     </button>
                   </div>
                 ))}
@@ -193,20 +310,97 @@ export default function FileExplorerPage() {
             )}
 
             <p className="mt-4 text-xs text-gray-400">
-              Restore hanya tersedia di halaman DB Admin, dan hanya untuk berkas .sql.
+              Restore is only available on the DB Admin page, and only for .sql files.
             </p>
           </>
         )}
 
         {tab === 'objek' && (
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
-            <p className="text-sm text-gray-900 font-medium mb-2">Belum tersedia</p>
-            <p className="text-sm text-gray-600">
-              Penelusuran MinIO membutuhkan rute <span className="font-mono text-xs bg-gray-100 px-1 rounded">/api/files</span>{' '}
-              di server, dan rute itu belum ada. Tab ini sengaja tidak memanggil apa pun
-              supaya tidak menampilkan galat yang menyesatkan.
+          <>
+            <div className="flex items-center justify-between mb-4 gap-3">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {buckets.map((b) => cipBucket(b))}
+              </div>
+              <button
+                onClick={() => loadObjects(bucket, prefix, null)}
+                disabled={loadingObjek || !bucket}
+                className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg disabled:opacity-50 flex-shrink-0"
+              >
+                Reload
+              </button>
+            </div>
+
+            <div className="mb-3 text-xs text-gray-500 flex items-center gap-1 flex-wrap">
+              <button
+                onClick={() => setPrefix('')}
+                className="hover:text-gray-900 underline-offset-2 hover:underline"
+              >
+                {bucket || '—'}
+              </button>
+              {bagianPrefix.map((bagian, i) => (
+                <span key={i} className="flex items-center gap-1">
+                  <span className="text-gray-300">/</span>
+                  <button
+                    onClick={() => naikKe(i)}
+                    className="hover:text-gray-900 underline-offset-2 hover:underline"
+                  >
+                    {bagian}
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            {loadingObjek && folders.length === 0 && objects.length === 0 ? (
+              <p className="text-gray-400 text-sm">Loading...</p>
+            ) : folders.length === 0 && objects.length === 0 ? (
+              <p className="text-gray-400 text-sm">This folder is empty.</p>
+            ) : (
+              <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
+                {folders.map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setPrefix(f)}
+                    className="w-full flex items-center gap-2 px-4 py-3 text-left hover:bg-gray-50"
+                  >
+                    <span className="text-base">📁</span>
+                    <span className="text-sm text-gray-900 truncate">
+                      {f.slice(prefix.length).replace(/\/$/, '')}
+                    </span>
+                  </button>
+                ))}
+                {objects.map((o) => (
+                  <div key={o.key} className="flex items-center justify-between px-4 py-3 gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm text-gray-900 truncate">{o.key.slice(prefix.length)}</p>
+                      <p className="text-xs text-gray-400">
+                        {o.lastModified ? new Date(o.lastModified).toLocaleString('id-ID') : '—'} · {formatSize(o.size)}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDownloadObject(o.key)}
+                      className="px-2.5 py-1 text-xs border border-gray-200 rounded-md text-gray-700 hover:bg-gray-100 flex-shrink-0"
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {cursor && (
+              <button
+                onClick={() => loadObjects(bucket, prefix, cursor)}
+                disabled={loadingObjek}
+                className="mt-4 w-full px-3 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg disabled:opacity-50"
+              >
+                {loadingObjek ? 'Loading...' : 'Load more'}
+              </button>
+            )}
+
+            <p className="mt-4 text-xs text-gray-400">
+              Read-only. There is no delete, upload, or rename here — by design.
             </p>
-          </div>
+          </>
         )}
       </div>
     </div>

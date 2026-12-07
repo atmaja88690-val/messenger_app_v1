@@ -301,6 +301,33 @@ export const dbAdminApi = {
   restoreStatus: () => api.get('/dbadmin/restore-status')
 }
 
+// filesApi -- /api/files, HANYA BACA. Backend-nya commit aa4a693.
+//
+// Token TIDAK dipasang di sini: interceptor permintaan di atas sudah
+// menempelkan Authorization pada setiap panggilan lewat `api`. Memasang
+// sendiri berarti ada dua tempat yang harus diperbaiki saat skema token
+// berubah, dan satu di antaranya akan terlewat.
+//
+// Tanpa generik, sama seperti dbAdminApi di atas. Bentuk datanya
+// dinyatakan sebagai interface di FileExplorerPage, bukan di sini --
+// supaya gaya berkas ini tetap satu macam.
+//
+// downloadObject DITURUNKAN dari downloadBackup, bukan ditulis ulang:
+// responseType dan cara mengembalikan nilainya ikut apa adanya, karena
+// menebak salah satunya menghasilkan berkas unduhan yang rusak tanpa
+// satu pun galat di layar.
+export const filesApi = {
+  listBuckets: () => api.get('/files/buckets'),
+  listObjects: (bucket: string, prefix: string, cursor: string | null) =>
+    api.get('/files/list', { params: { bucket, prefix, cursor: cursor ?? undefined } }),
+  downloadObject: async (bucket: string, key: string): Promise<Blob> => {
+    const res = await api.get(`/files/download?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}`, {
+      responseType: 'blob'
+    })
+    return res.data
+  }
+}
+
 // Direktori user untuk memulai percakapan (bukan admin-only).
 // Backend hanya mengirim: id, username, displayName, avatarKey, status.
 export const directoryApi = {
