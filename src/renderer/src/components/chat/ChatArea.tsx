@@ -1,3 +1,4 @@
+import { tandai } from '../../services/sibuk' // OTA-WEB
 import { Capacitor } from '@capacitor/core'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
 import { useChatStore } from '../../stores/chat.store'
@@ -240,6 +241,11 @@ function EditMessageDialog({
   onSave: (text: string) => Promise<void>
 }) {
   const [draft, setDraft] = useState(message.body ?? '')
+  // OTA-WEB: penyunting pesan yang sedang terbuka menunda muat ulang otomatis.
+  useEffect(() => {
+    tandai('sunting', true)
+    return () => tandai('sunting', false)
+  }, [])
   const [saving, setSaving] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -327,6 +333,11 @@ export default function ChatArea({
   const { conversations, activeId, messages, sendText, sendImage, sendFile, loadingMsgs, markRead, readCursors, deleteMessage, toggleReaction, editMessage, togglePin, loadPinned, pinnedMsg, toggleStar, kirimUlangPesan } = useChatStore()
   const myId = useAuthStore((s) => s.user?.id)
   const [text, setText] = useState('')
+  // OTA-WEB: ketikan yang belum terkirim menunda muat ulang otomatis.
+  useEffect(() => {
+    tandai('ketikan', text.trim().length > 0)
+    return () => tandai('ketikan', false)
+  }, [text])
   // Saat merekam atau meninjau, kolom teks dan tombol Send disembunyikan:
   // satu baris composer, satu maksud. Tanpa ini keduanya berebut ruang
   // dan di layar HP tombol Kirim rekaman terdorong keluar layar.

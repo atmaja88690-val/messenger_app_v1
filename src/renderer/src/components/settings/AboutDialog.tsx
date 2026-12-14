@@ -1,4 +1,4 @@
-import { APP_NAME, APP_VERSION, APP_COPYRIGHT } from '../../config/constants'
+import { APP_NAME, APP_VERSION, APP_COPYRIGHT, BUILD_ID, IS_WEB } from '../../config/constants' // OTA-WEB
 
 interface AboutDialogProps {
   onClose: () => void
@@ -15,7 +15,7 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
           </svg>
         </div>
         <h2 className="text-white font-semibold text-lg">{APP_NAME}</h2>
-        <p className="text-gray-400 text-sm">Version {APP_VERSION}</p>
+        <p className="text-gray-400 text-sm">Version {APP_VERSION}{IS_WEB ? ` (web ${BUILD_ID})` : ''}</p>
         <p className="text-gray-500 text-xs text-center">{APP_COPYRIGHT}</p>
         <button
           onClick={onClose}

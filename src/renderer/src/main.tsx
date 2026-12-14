@@ -25,3 +25,7 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>
 )
+
+// OTA-WEB: hanya aktif di versi web; langsung kembali di EXE/APK/iOS.
+import { mulaiOtaWeb } from './services/ota-web'
+mulaiOtaWeb()

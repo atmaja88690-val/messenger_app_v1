@@ -53,6 +53,9 @@ export const APP_NAME = 'NNI Messenger'
 // kebenaran adalah package.json, yang juga menamai installer dan APK.
 declare const __APP_VERSION__: string
 export const APP_VERSION = __APP_VERSION__
+// OTA-WEB: identitas build (waktu + commit). Dipakai ota-web.ts dan About.
+declare const __BUILD_ID__: string
+export const BUILD_ID = __BUILD_ID__
 export const APP_COPYRIGHT = `© ${new Date().getFullYear()} Nuraline Nutraceuticals Interagency. All rights reserved.`
 
 // URL server penuh untuk ditampilkan (read-only) di Settings.

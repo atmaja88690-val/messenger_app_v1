@@ -1,3 +1,4 @@
+import { tandai } from '../../services/sibuk' // OTA-WEB
 import { useEffect, useRef, useState } from 'react'
 import { useChatStore } from '../../stores/chat.store'
 
@@ -97,6 +98,12 @@ export default function VoiceRecorder({ onActiveChange, showSend, onSend }: Prop
   const [playing, setPlaying] = useState(false)
   const [meter, setMeter] = useState<number[]>(Array(METER_BARS).fill(METER_FLOOR))
   const [preview, setPreview] = useState<PreviewState | null>(null)
+  // OTA-WEB: rekaman yang berjalan, ATAU sudah selesai tapi belum terkirim,
+  // menunda muat ulang otomatis. Lihat services/ota-web.ts.
+  useEffect(() => {
+    tandai('voice-note', phase !== 'idle' || sending || preview !== null)
+    return () => tandai('voice-note', false)
+  }, [phase, sending, preview])
 
   const recRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
