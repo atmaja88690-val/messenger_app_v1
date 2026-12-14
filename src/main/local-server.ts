@@ -71,6 +71,16 @@ export function startLocalServer(rendererRoot: string): Promise<string> {
   })
 
   server.on('upgrade', (req, socket, head) => {
+    // PENDENGAR-SOKET-WS: setelah 'upgrade', Node melepas penangan galat bawaan
+    // dari soket ini, dan http-proxy baru memasang miliknya SETELAH backend
+    // menjawab 101. Saat backend restart jawaban itu tidak datang, renderer
+    // memutus soket (ECONNRESET), dan tanpa pendengar Electron menampilkan
+    // "A JavaScript error occurred in the main process". Ditiru dan terbukti
+    // 14 Des 2026. Pendengar ini hanya mencatat lalu menutup soketnya.
+    socket.on('error', (err: Error) => {
+      console.warn('[local-server] ws client socket error:', (err as NodeJS.ErrnoException).code ?? err.message)
+      socket.destroy()
+    })
     const url = req.url ?? ''
     if (url.startsWith('/ws')) {
       proxy.ws(req, socket, head, { target: BACKEND_WS_ORIGIN })
