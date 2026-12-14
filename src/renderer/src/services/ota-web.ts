@@ -72,7 +72,7 @@ function banner(tampil: boolean): void {
     position: 'fixed',
     left: '50%',
     transform: 'translateX(-50%)',
-    bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+    top: 'calc(72px + env(safe-area-inset-top, 0px))',
     zIndex: '2147483000',
     background: '#1f2937',
     color: '#f9fafb',
