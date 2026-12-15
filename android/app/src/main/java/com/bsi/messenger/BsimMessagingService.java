@@ -34,7 +34,11 @@ public class BsimMessagingService extends MessagingService {
         } else {
             String title = data.get("title");
             String body = data.get("body");
-            if (title != null || body != null) {
+            // NOTIF-SEMUA-PERANGKAT (15 Des 2026): server kini mengirim push
+            // walau pengguna online di perangkat lain. Saat aplikasi ini sedang
+            // dibuka, pesannya sudah tampil lewat WS -> jangan munculkan notif
+            // heads-up/full-screen dobel. Penjaga sama dengan startIncomingCall().
+            if (!MainActivity.isAppForeground && (title != null || body != null)) {
                 String t = (title != null) ? title : "NNI Messenger";
                 String b = (body != null) ? body : "";
                 showNotification(t, b, data.get("messageId"), data.get("conversationId"));

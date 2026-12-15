@@ -43,7 +43,20 @@ self.addEventListener('push', function (event) {
     }
   }
 
-  event.waitUntil(self.registration.showNotification(judul, opsi))
+  // NOTIF-SEMUA-PERANGKAT (15 Des 2026): server kini mengirim push ke SEMUA
+  // perangkat walau pengguna online di perangkat lain. Tab NNI yang sedang
+  // terlihat dan fokus sudah menampilkan pesannya sendiri -> jangan dobel.
+  // Safari dikecualikan: WebKit mewajibkan setiap push memunculkan notifikasi
+  // dan push diam yang berulang bisa membuat langganan dicabut.
+  var ua = (self.navigator && self.navigator.userAgent) || ''
+  var safari = /Safari\//.test(ua) && !/(Chrome|Chromium|CriOS|Edg|Firefox|FxiOS)\//.test(ua)
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (daftar) {
+      var dilihat = daftar.some(function (c) { return c.visibilityState === 'visible' && c.focused })
+      if (dilihat && !safari) return
+      return self.registration.showNotification(judul, opsi)
+    })
+  )
 })
 
 self.addEventListener('notificationclick', function (event) {
