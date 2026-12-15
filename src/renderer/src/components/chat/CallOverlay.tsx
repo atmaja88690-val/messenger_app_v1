@@ -1,5 +1,7 @@
+import { useState } from 'react' // PILIH-PERANGKAT
 import React, { useEffect, useRef } from 'react'
 import { useCallStore } from '../../stores/call.store'
+import { callService } from '../../services/call.service' // PILIH-PERANGKAT
 import { IconMic, IconMicOff, IconVideo, IconVideoOff, IconPhoneOff, IconSpeaker, IconEarpiece } from './CallIcons'
 
 export default function CallOverlay(): React.JSX.Element | null {
@@ -19,6 +21,27 @@ export default function CallOverlay(): React.JSX.Element | null {
   const toggleMic = useCallStore((s) => s.toggleMic)
   const toggleCam = useCallStore((s) => s.toggleCam)
   const toggleSpeaker = useCallStore((s) => s.toggleSpeaker)
+  // PILIH-PERANGKAT (15 Des 2026)
+  const [panelPerangkat, setPanelPerangkat] = useState(false)
+  const [daftarMik, setDaftarMik] = useState<MediaDeviceInfo[]>([])
+  const [daftarKamera, setDaftarKamera] = useState<MediaDeviceInfo[]>([])
+  const [aktifMik, setAktifMik] = useState<string | undefined>(undefined)
+  const [aktifKamera, setAktifKamera] = useState<string | undefined>(undefined)
+  const bukaPerangkat = async (): Promise<void> => {
+    if (panelPerangkat) { setPanelPerangkat(false); return }
+    const [m, k] = await Promise.all([callService.listDevices('audioinput'), callService.listDevices('videoinput')])
+    setDaftarMik(m)
+    setDaftarKamera(k)
+    setAktifMik(callService.activeDeviceId('audioinput'))
+    setAktifKamera(callService.activeDeviceId('videoinput'))
+    setPanelPerangkat(true)
+  }
+  const pilihPerangkat = async (kind: 'audioinput' | 'videoinput', id: string): Promise<void> => {
+    const ok = await callService.switchDevice(kind, id)
+    if (!ok) return
+    if (kind === 'audioinput') setAktifMik(callService.activeDeviceId('audioinput'))
+    else setAktifKamera(callService.activeDeviceId('videoinput'))
+  }
 
   const localRef = useRef<HTMLVideoElement>(null)
   const remoteRef = useRef<HTMLVideoElement>(null)
@@ -107,6 +130,46 @@ export default function CallOverlay(): React.JSX.Element | null {
           >
             {speakerOn ? <IconSpeaker /> : <IconEarpiece />}
           </button>
+          {/* PILIH-PERANGKAT: kamera & mikrofon */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { void bukaPerangkat() }}
+              aria-label="Choose camera and microphone"
+              title="Choose camera and microphone"
+              className={'flex h-14 w-14 items-center justify-center rounded-full text-white ' + (panelPerangkat ? 'bg-white/40 hover:bg-white/50' : 'bg-white/20 hover:bg-white/30')}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7h-9" /><path d="M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></svg>
+            </button>
+            {panelPerangkat && (
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-72 max-w-[calc(100vw-2rem)] max-h-80 overflow-auto rounded-xl bg-gray-900/95 text-white text-sm shadow-xl p-2">
+                <div className="px-3 pt-1 pb-1 text-xs uppercase tracking-wide text-gray-400">Camera</div>
+                {daftarKamera.length === 0 && <div className="px-3 py-1.5 text-gray-400">No camera found</div>}
+                  {daftarKamera.map((d, i) => (
+                    <button
+                      key={d.deviceId}
+                      type="button"
+                      onClick={() => { void pilihPerangkat('videoinput', d.deviceId) }}
+                      className={'block w-full text-left px-3 py-1.5 rounded-lg truncate ' + (d.deviceId === aktifKamera ? 'bg-blue-600 text-white' : 'hover:bg-white/10')}
+                    >
+                      {d.label || 'Camera ' + (i + 1)}
+                    </button>
+                  ))}
+                <div className="px-3 pt-3 pb-1 text-xs uppercase tracking-wide text-gray-400">Microphone</div>
+                {daftarMik.length === 0 && <div className="px-3 py-1.5 text-gray-400">No microphone found</div>}
+                  {daftarMik.map((d, i) => (
+                    <button
+                      key={d.deviceId}
+                      type="button"
+                      onClick={() => { void pilihPerangkat('audioinput', d.deviceId) }}
+                      className={'block w-full text-left px-3 py-1.5 rounded-lg truncate ' + (d.deviceId === aktifMik ? 'bg-blue-600 text-white' : 'hover:bg-white/10')}
+                    >
+                      {d.label || 'Microphone ' + (i + 1)}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={hangup}

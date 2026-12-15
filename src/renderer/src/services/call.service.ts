@@ -2,7 +2,7 @@ import api from './api.service'
 import { audioRoute } from './audio-route.service'
 import { wsService } from './ws.service'
 import { Room, RoomEvent, Track, createLocalTracks, VideoPresets } from 'livekit-client'
-import type { LocalTrack, RemoteTrack, RemoteParticipant } from 'livekit-client'
+import type { LocalTrack, LocalAudioTrack, LocalVideoTrack, RemoteTrack, RemoteParticipant } from 'livekit-client'
 import type { ReconnectPolicy, ReconnectContext } from 'livekit-client'
 import type { CallType, WsCallIncomingPayload, WsCallAcceptedPayload } from '../types'
 
@@ -234,6 +234,43 @@ class CallService {
 
   setCallId(id: string): void {
     this.callId = id
+  }
+
+  // PILIH-PERANGKAT (15 Des 2026): ganti kamera/mikrofon di tengah panggilan.
+  // setDeviceId() memulai ulang trek yang SUDAH dipublish dengan perangkat baru
+  // (tidak mempublish trek kedua). mediaStreamTrack berganti objek, jadi
+  // pratinjau lokal WAJIB dibangun ulang -- kalau tidak, gambar sendiri membeku.
+  async listDevices(kind: 'audioinput' | 'videoinput'): Promise<MediaDeviceInfo[]> {
+    try {
+      return (await Room.getLocalDevices(kind)).filter((d) => d.deviceId !== '')
+    } catch {
+      return []
+    }
+  }
+
+  activeDeviceId(kind: 'audioinput' | 'videoinput'): string | undefined {
+    const mau = kind === 'audioinput' ? Track.Kind.Audio : Track.Kind.Video
+    const t = this.localTracks.find((x) => x.kind === mau)
+    return t?.mediaStreamTrack?.getSettings().deviceId
+  }
+
+  async switchDevice(kind: 'audioinput' | 'videoinput', deviceId: string): Promise<boolean> {
+    const mau = kind === 'audioinput' ? Track.Kind.Audio : Track.Kind.Video
+    const t = this.localTracks.find((x) => x.kind === mau) as LocalAudioTrack | LocalVideoTrack | undefined
+    if (!t) return false
+    let ok = false
+    try {
+      ok = await t.setDeviceId(deviceId)
+    } catch (err) {
+      console.error('[call] ganti perangkat gagal', kind, err)
+      return false
+    }
+    const s = new MediaStream()
+    for (const x of this.localTracks) {
+      if (x.mediaStreamTrack !== undefined) s.addTrack(x.mediaStreamTrack)
+    }
+    this.cb?.onLocalStream(s)
+    return ok
   }
 
   // mute/unmute track yang SUDAH dipublish -- setCameraEnabled bisa membuat
