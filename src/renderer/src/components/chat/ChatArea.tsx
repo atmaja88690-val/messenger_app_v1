@@ -334,6 +334,65 @@ export default function ChatArea({
   const { conversations, activeId, messages, sendText, sendImage, sendFile, loadingMsgs, markRead, readCursors, deleteMessage, toggleReaction, editMessage, togglePin, loadPinned, pinnedMsg, toggleStar, kirimUlangPesan } = useChatStore()
   const myId = useAuthStore((s) => s.user?.id)
   const [text, setText] = useState('')
+  // PILIH-SALIN (15 Des 2026): Shift+klik memilih rentang pesan TEKS, lalu Copy.
+  // Klik biasa tidak berubah selama belum ada pilihan. Gambar, berkas, voice
+  // note, dan pesan terhapus tidak pernah ikut terpilih.
+  const [pilih, setPilih] = useState<string[]>([])
+  const [tersalin, setTersalin] = useState(false)
+  const jangkarPilih = useRef<string | null>(null)
+  const pilihSet = useMemo(() => new Set(pilih), [pilih])
+  const bisaDipilih = (m: Message): boolean => m.type === 'TEXT' && !!m.body && !m.deletedAt
+  useEffect(() => {
+    setPilih([])
+    jangkarPilih.current = null
+  }, [activeId])
+  useEffect(() => {
+    if (pilih.length === 0) return
+    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape') setPilih([]) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [pilih.length])
+  const klikPilih = (e: React.MouseEvent, m: Message): void => {
+    if (!e.shiftKey && pilih.length === 0) return
+    if (!bisaDipilih(m)) return
+    e.preventDefault()
+    window.getSelection()?.removeAllRanges()
+    if (!e.shiftKey) {
+      setPilih((p) => (p.includes(m.id) ? p.filter((x) => x !== m.id) : [...p, m.id]))
+      jangkarPilih.current = m.id
+      return
+    }
+    const a = jangkarPilih.current
+    const ia = a ? list.findIndex((x) => x.id === a) : -1
+    const ib = list.findIndex((x) => x.id === m.id)
+    if (ia < 0 || ib < 0) {
+      setPilih([m.id])
+      jangkarPilih.current = m.id
+      return
+    }
+    const [dari, sampai] = ia < ib ? [ia, ib] : [ib, ia]
+    setPilih(list.slice(dari, sampai + 1).filter(bisaDipilih).map((x) => x.id))
+  }
+  const salinPilihan = async (): Promise<void> => {
+    const p2 = (n: number): string => String(n).padStart(2, '0')
+    const namaSaya = useAuthStore.getState().user?.displayName
+    const teks = list
+      .filter((m) => pilihSet.has(m.id))
+      .map((m) => {
+        const d = new Date(m.createdAt)
+        const waktu = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`
+        const nama = m.senderId === myId ? (namaSaya ?? 'Me') : (m.sender?.displayName ?? 'User')
+        return `[${waktu}] ${nama}: ${m.body ?? ''}`
+      })
+      .join('\n')
+    try {
+      await navigator.clipboard.writeText(teks)
+      setTersalin(true)
+      setTimeout(() => { setTersalin(false); setPilih([]) }, 1200)
+    } catch (err) {
+      console.error('[ChatArea] salin pilihan gagal', err)
+    }
+  }
   // TYPING-INDIKATOR (15 Des 2026): pengganti status Online/Offline di header.
   // Terima: event "typing" {conversationId,userId,displayName,typing} dari server
   // (hanya ke anggota lain). Hilang sendiri 6 dtk setelah sinyal terakhir.
@@ -752,7 +811,7 @@ export default function ChatArea({
           const hasFile = m.type === 'FILE' && m.attachments && m.attachments.length > 0
           const hasVoice = m.type === 'AUDIO' && m.attachments && m.attachments.length > 0
           return (
-            <div key={m.id}>
+            <div key={m.id} className={pilihSet.has(m.id) ? 'bg-blue-100/70 rounded-lg' : undefined}>
               {showDate && (
                 <div className="flex justify-center my-3">
                   <span className="px-3 py-1 bg-gray-100 text-gray-500 text-xs rounded-full">
@@ -773,6 +832,7 @@ export default function ChatArea({
                 <div
                   className={`max-w-[70%] ${hasImage ? 'p-1.5' : hasVoice ? 'w-[260px] px-2 py-1.5' : 'px-3 py-2'} rounded-2xl ${mine ? 'bg-[#e5fbd0] text-gray-900' : 'bg-white text-gray-900 border border-gray-200'}`}
                   onContextMenu={(e) => openTextMenu(e, m)}
+                  onClick={(e) => klikPilih(e, m)}
                 >
                   {m.replyToId && (
                     <div className="mb-1 border-l-4 border-[#4aa3df] bg-black/5 rounded px-2 py-1">
@@ -978,6 +1038,17 @@ export default function ChatArea({
         />
       )}
 
+      {pilih.length > 0 && (
+        <div className="flex items-center justify-between gap-3 px-4 py-2 bg-blue-50 border-t border-blue-200 text-sm text-blue-900 flex-shrink-0">
+          <span>{pilih.length} selected <span className="text-blue-500">(Shift+click to extend, Esc to cancel)</span></span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => void salinPilihan()} className="px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700">
+              {tersalin ? 'Copied' : 'Copy'}
+            </button>
+            <button type="button" onClick={() => setPilih([])} className="px-2 py-1 rounded text-blue-700 hover:bg-blue-100">Cancel</button>
+          </div>
+        </div>
+      )}
       <div className="relative p-3 pb-[calc(0.75rem+var(--safe-bottom))] border-t border-gray-200 bg-white flex-shrink-0">
         {emojiOpen && (
           <>

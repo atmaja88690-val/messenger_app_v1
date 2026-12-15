@@ -123,7 +123,10 @@ export default function AttachmentFile({ attachment, mine }: Props) {
           // OPEN-FILE-WEB: diambil SESUDAH unduhan dipicu supaya perilaku unduh lama
           // tidak berubah sama sekali.
           const salinan = await (await fetch(url)).blob()
-          setWebUrl(URL.createObjectURL(salinan))
+          // Tanpa charset, peramban menebak encoding lama untuk text/* -> UTF-8
+          // tampil sebagai mojibake (terlihat 15 Des 2026 di cek_server_linux.txt).
+          const tipe = salinan.type.startsWith('text/') && !/charset/i.test(salinan.type) ? salinan.type + ';charset=utf-8' : salinan.type
+          setWebUrl(URL.createObjectURL(new Blob([salinan], { type: tipe })))
           setDownloaded(true)
         }
       }
