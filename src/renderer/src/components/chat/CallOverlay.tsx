@@ -81,7 +81,7 @@ export default function CallOverlay(): React.JSX.Element | null {
           </p>
         )}
 
-        <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-4 bg-gradient-to-t from-black/70 to-transparent px-4 pb-8 pt-10">
+        <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-4 bg-gradient-to-t from-black/70 to-transparent px-4 pb-[calc(2rem+var(--safe-bottom))] pt-10">
           <button
             type="button"
             onClick={toggleMic}

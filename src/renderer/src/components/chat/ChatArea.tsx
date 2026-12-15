@@ -851,7 +851,7 @@ export default function ChatArea({
       {/* Chip ini muncul di percakapan MANA PUN selama papan klip terisi --
           itulah gunanya menyalin: menempel di tempat lain. */}
       {clipboardMsg && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-gray-800 text-gray-100 rounded-full shadow-xl border border-gray-700 pl-3 pr-1.5 py-1.5 text-sm">
+        <div className="fixed bottom-[calc(6rem+var(--safe-bottom))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-gray-800 text-gray-100 rounded-full shadow-xl border border-gray-700 pl-3 pr-1.5 py-1.5 text-sm">
           <span className="opacity-70">📋</span>
           <span className="max-w-[220px] truncate">
             {clipboardMsg.type === 'AUDIO'
