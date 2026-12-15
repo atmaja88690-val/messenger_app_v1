@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
@@ -41,6 +41,11 @@ export default function AttachmentFile({ attachment, mine }: Props) {
   const [errDetail, setErrDetail] = useState('')
   const [downloaded, setDownloaded] = useState(false)
   const [localPath, setLocalPath] = useState<string | null>(null)
+  // OPEN-FILE-WEB: salinan berkas di memori (blob:) agar tombol "Open file" juga
+  // ada di web/iPhone. Safari iPhone menampilkan PDF/TXT/DOCX/XLSX dengan
+  // pratinjau bawaannya. Selalu null di Electron dan Android.
+  const [webUrl, setWebUrl] = useState<string | null>(null)
+  useEffect(() => () => { if (webUrl) URL.revokeObjectURL(webUrl) }, [webUrl])
 
   const handleDownload = async (): Promise<void> => {
     if (busy) return
@@ -115,9 +120,17 @@ export default function AttachmentFile({ attachment, mine }: Props) {
             a.click()
             a.remove()
           }
+          // OPEN-FILE-WEB: diambil SESUDAH unduhan dipicu supaya perilaku unduh lama
+          // tidak berubah sama sekali.
+          const salinan = await (await fetch(url)).blob()
+          setWebUrl(URL.createObjectURL(salinan))
+          setDownloaded(true)
         }
       }
     } catch (err) {
+      // OPEN-FILE-WEB: Capacitor Share menolak dengan "Share canceled" saat lembar
+      // Share ditutup. Itu pilihan pengguna, bukan unduhan gagal.
+      if (/cancel/i.test(String((err as { message?: string })?.message ?? ''))) return
       // Detail aslinya ditampilkan, bukan pesan generik -- tanpa ini bug
       // lampiran di Android mustahil didiagnosa tanpa kabel USB.
       const status = (err as { response?: { status?: number } })?.response?.status
@@ -133,6 +146,9 @@ export default function AttachmentFile({ attachment, mine }: Props) {
 
   // Handler untuk OPEN file (klik kedua) - hanya di Electron
   const handleOpen = async (): Promise<void> => {
+    // OPEN-FILE-WEB: window.open dipanggil SEBELUM await apa pun agar masih
+    // terhitung gestur pengguna (tidak diblokir sebagai popup di Safari).
+    if (webUrl) { window.open(webUrl, '_blank', 'noopener'); return }
     if (!localPath || !window.electron?.openFile) return
 
     setBusy(true)
@@ -177,7 +193,7 @@ export default function AttachmentFile({ attachment, mine }: Props) {
       )}
 
       {/* Tombol Open — muncul setelah download sukses di Electron */}
-      {downloaded && localPath && (
+      {downloaded && (localPath || webUrl) && (
         <div className="flex flex-col gap-1">
           {/* Baris atas: nama file */}
           <div
@@ -196,7 +212,7 @@ export default function AttachmentFile({ attachment, mine }: Props) {
           <div className="w-full max-w-[17rem] flex rounded-b-lg border overflow-hidden border-gray-200">
             {/* Unduh ulang */}
             <button
-              onClick={() => { setDownloaded(false); setLocalPath(null) }}
+              onClick={() => { setDownloaded(false); setLocalPath(null); setWebUrl(null) }}
               disabled={busy}
               title="Download again to another location"
               className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-gray-500 hover:bg-gray-100 transition-colors border-r border-gray-200 ${
