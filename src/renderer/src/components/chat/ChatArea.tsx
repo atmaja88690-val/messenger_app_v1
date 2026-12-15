@@ -2,6 +2,7 @@ import { tandai } from '../../services/sibuk' // OTA-WEB
 import { Capacitor } from '@capacitor/core'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
 import { useChatStore } from '../../stores/chat.store'
+import { wsService } from '../../services/ws.service' // TYPING-INDIKATOR
 import { useAuthStore } from '../../stores/auth.store'
 import AttachmentImage from './AttachmentImage'
 import AttachmentFile from './AttachmentFile'
@@ -333,6 +334,57 @@ export default function ChatArea({
   const { conversations, activeId, messages, sendText, sendImage, sendFile, loadingMsgs, markRead, readCursors, deleteMessage, toggleReaction, editMessage, togglePin, loadPinned, pinnedMsg, toggleStar, kirimUlangPesan } = useChatStore()
   const myId = useAuthStore((s) => s.user?.id)
   const [text, setText] = useState('')
+  // TYPING-INDIKATOR (15 Des 2026): pengganti status Online/Offline di header.
+  // Terima: event "typing" {conversationId,userId,displayName,typing} dari server
+  // (hanya ke anggota lain). Hilang sendiri 6 dtk setelah sinyal terakhir.
+  const [mengetik, setMengetik] = useState<{ conversationId: string; nama: string } | null>(null)
+  useEffect(() => {
+    let batas: ReturnType<typeof setTimeout> | null = null
+    const h = (p: unknown): void => {
+      const d = p as { conversationId?: string; userId?: string; displayName?: string; typing?: boolean }
+      if (!d.conversationId || d.userId === myId) return
+      if (batas) clearTimeout(batas)
+      if (d.typing) {
+        setMengetik({ conversationId: d.conversationId, nama: d.displayName ?? '' })
+        batas = setTimeout(() => setMengetik(null), 6000)
+      } else {
+        setMengetik(null)
+      }
+    }
+    wsService.on('typing', h)
+    return () => {
+      wsService.off('typing', h)
+      if (batas) clearTimeout(batas)
+    }
+  }, [myId])
+  // Kirim: typing_start paling sering tiap 3 dtk selama mengetik; typing_stop
+  // 4 dtk setelah ketikan terakhir, atau saat kotak dikosongkan/terkirim.
+  const kirimMengetikTerakhir = useRef(0)
+  const timerBerhentiMengetik = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (!activeId) return
+    const conv = activeId
+    if (timerBerhentiMengetik.current) clearTimeout(timerBerhentiMengetik.current)
+    if (text.trim().length === 0) {
+      if (kirimMengetikTerakhir.current) {
+        wsService.send('typing_stop', { conversationId: conv })
+        kirimMengetikTerakhir.current = 0
+      }
+      return
+    }
+    const kini = Date.now()
+    if (kini - kirimMengetikTerakhir.current > 3000) {
+      wsService.send('typing_start', { conversationId: conv })
+      kirimMengetikTerakhir.current = kini
+    }
+    timerBerhentiMengetik.current = setTimeout(() => {
+      wsService.send('typing_stop', { conversationId: conv })
+      kirimMengetikTerakhir.current = 0
+    }, 4000)
+  }, [text, activeId])
+  useEffect(() => () => {
+    if (timerBerhentiMengetik.current) clearTimeout(timerBerhentiMengetik.current)
+  }, [])
   // OTA-WEB: ketikan yang belum terkirim menunda muat ulang otomatis.
   useEffect(() => {
     tandai('ketikan', text.trim().length > 0)
@@ -620,11 +672,16 @@ export default function ChatArea({
             </div>
           )}
           <div className="min-w-0">
-            <div className="text-gray-900 text-sm font-medium truncate">{headName}</div>
-            {headStatus && (
-              <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                <span className={`w-1.5 h-1.5 rounded-full ${headOnline ? 'bg-green-500' : 'bg-gray-500'}`} />
-                {headOnline ? 'Online' : 'Offline'}
+            <div className="text-gray-900 text-sm font-medium truncate" data-online={headOnline ? 'true' : 'false'}>{headName}</div>
+            {/* TYPING-INDIKATOR: status Online/Offline dihapus 15 Des 2026 atas permintaan. */}
+            {mengetik && mengetik.conversationId === activeId && (
+              <div className="flex items-center gap-1 text-xs text-green-600">
+                <span>{mengetik.nama && mengetik.nama !== headName ? `${mengetik.nama} is typing` : 'typing'}</span>
+                <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+                  <span className="w-1 h-1 rounded-full bg-green-600 animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1 h-1 rounded-full bg-green-600 animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1 h-1 rounded-full bg-green-600 animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
               </div>
             )}
           </div>
