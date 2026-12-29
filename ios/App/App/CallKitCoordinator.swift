@@ -41,7 +41,7 @@ final class CallKitCoordinator: NSObject, CXProviderDelegate {
         if #available(iOS 14.0, *) {
             cfg = CXProviderConfiguration()
         } else {
-            cfg = CXProviderConfiguration(localizedName: "BSI Messenger")
+            cfg = CXProviderConfiguration(localizedName: "NNI Messenger")
         }
         cfg.supportsVideo = true
         cfg.maximumCallsPerCallGroup = 1
