@@ -125,6 +125,9 @@ export default function AdminPage() {
   const [cDisplayName, setCDisplayName] = useState('')
   const [cPassword, setCPassword] = useState('')
   const [cEmail, setCEmail] = useState('')
+  // Sengaja kosong, bukan 'USER': akun pasien yang lupa diubah perannya akan
+  // melihat seluruh direktori karyawan.
+  const [cRole, setCRole] = useState<'' | 'USER' | 'PASIEN'>('')
 
   const [editUser, setEditUser] = useState<AdminUser | null>(null)
   const [eUsername, setEUsername] = useState('')
@@ -214,17 +217,23 @@ export default function AdminPage() {
 
 
   const submitCreate = async () => {
+    if (!cRole) return
     setSaving(true); setError(null)
     try {
-      await adminApi.createUser({
+      const { data } = await adminApi.createUser({
         username: cUsername.trim(),
         displayName: cDisplayName.trim(),
         password: cPassword,
+        accountType: cRole,
         ...(cEmail.trim() ? { email: cEmail.trim() } : {})
       })
       setShowCreate(false)
-      setCUsername(''); setCDisplayName(''); setCPassword(''); setCEmail('')
+      setCUsername(''); setCDisplayName(''); setCPassword(''); setCEmail(''); setCRole('')
       await refresh()
+      // Server versi lama mengabaikan peran dan diam-diam membuat akun staf.
+      if (data?.user?.accountType !== cRole) {
+        setError(`${cDisplayName.trim()} was created with the wrong role. Set the role in the list before sharing the login.`)
+      }
     } catch (e) { setError(errMsg(e, 'Failed to create user')) } finally { setSaving(false) }
   }
 
@@ -428,11 +437,19 @@ export default function AdminPage() {
               <div><label className="text-xs text-gray-500">Username (min 3)</label><input value={cUsername} onChange={(e) => setCUsername(e.target.value)} className={inputCls} /></div>
               <div><label className="text-xs text-gray-500">Password (min 8)</label><input type="password" value={cPassword} onChange={(e) => setCPassword(e.target.value)} className={inputCls} /></div>
               <div><label className="text-xs text-gray-500">Email (opsional)</label><input value={cEmail} onChange={(e) => setCEmail(e.target.value)} className={inputCls} /></div>
+              <div>
+                <label className="text-xs text-gray-500">Role</label>
+                <select value={cRole} onChange={(e) => setCRole(e.target.value as '' | 'USER' | 'PASIEN')} className={inputCls}>
+                  <option value="" disabled>Choose a role</option>
+                  <option value="USER">Staff - sees all staff</option>
+                  <option value="PASIEN">Patient - sees only assigned staff</option>
+                </select>
+              </div>
             </div>
             {error && <div className="mt-3 text-sm text-red-600">{error}</div>}
             <div className="flex justify-end gap-2 mt-5">
               <button disabled={saving} onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg text-gray-600">Cancel</button>
-              <button disabled={saving || !cUsername.trim() || !cDisplayName.trim() || cPassword.length < 8} onClick={submitCreate} className="px-4 py-1.5 text-sm bg-[#4aa3df] hover:bg-[#3a92ce] text-white rounded-lg disabled:opacity-40">{saving ? 'Saving...' : 'Save'}</button>
+              <button disabled={saving || !cRole || !cUsername.trim() || !cDisplayName.trim() || cPassword.length < 8} onClick={submitCreate} className="px-4 py-1.5 text-sm bg-[#4aa3df] hover:bg-[#3a92ce] text-white rounded-lg disabled:opacity-40">{saving ? 'Saving...' : 'Save'}</button>
             </div>
           </div>
         </div>

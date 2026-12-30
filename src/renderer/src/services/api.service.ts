@@ -289,7 +289,7 @@ export const adminApi = {
   // isi dropdown bukan pembatasan, hanya kenyamanan.
   setAccountType: (id: string, accountType: 'USER' | 'ADMIN' | 'PASIEN') =>
     api.patch(`/admin/users/${id}/account-type`, { accountType }),
-  createUser: (data: { username: string; displayName: string; password: string; email?: string }) =>
+  createUser: (data: { username: string; displayName: string; password: string; email?: string; accountType: 'USER' | 'PASIEN' }) =>
     api.post('/admin/users', data),
   updateUser: (
     id: string,
